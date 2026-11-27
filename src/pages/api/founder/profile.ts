@@ -82,15 +82,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const name = str(body.name) || identity.founderName;
   const company = str(body.company) || 'My company';
+  const requireScheduling = body.requireScheduling === true;
 
-  // Required: a Cal.com / Calendly link so builders can book interviews directly
-  // from the intro request we send them over iMessage.
-  if (!str(body.schedulingLink)) {
+  // P2: scheduling is required for intros, optional for progressive search onboarding.
+  let schedulingLink: string | null = null;
+  if (str(body.schedulingLink)) {
+    schedulingLink = normalizeSchedulingLink(body.schedulingLink);
+    if (!schedulingLink) {
+      return errorJson('Enter a valid Cal.com or Calendly link (e.g. https://cal.com/yourname).', 400);
+    }
+  } else if (requireScheduling) {
     return errorJson('A Cal.com or Calendly link is required.', 400);
-  }
-  const schedulingLink = normalizeSchedulingLink(body.schedulingLink);
-  if (!schedulingLink) {
-    return errorJson('Enter a valid Cal.com or Calendly link (e.g. https://cal.com/yourname).', 400);
   }
 
   await connectAdminDB();
@@ -103,7 +105,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         founderEmail: identity.email,
         founderName: name,
         company,
-        schedulingLink,
+        ...(schedulingLink ? { schedulingLink } : {}),
         founderBio: str(body.bio),
         ...(str(body.avatarUrl) ? { logoUrl: str(body.avatarUrl) } : {}),
         // Merge into metadata with dot-notation so we don't clobber the experiences
@@ -123,11 +125,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // Keep user.name / avatar in sync with the reviewed details.
   await updateUserAccount(identity.founderId, {
     name,
-    onboardingStatus: 'company',
+    onboardingStatus: 'complete',
     ...(str(body.avatarUrl) ? { avatarUrl: str(body.avatarUrl) } : {}),
   });
 
-  return okJson({ next: '/founder/onboarding/company' });
+  return okJson({ next: '/founder/home' });
 };
 
 export const prerender = false;

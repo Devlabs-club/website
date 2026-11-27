@@ -1,0 +1,17 @@
+---
+export const prerender = false;
+import { loadGuestHireByToken } from '../../lib/guestSearch/guestHire';
+
+const token = Astro.params.token || '';
+if (!token.startsWith('gh_')) {
+  return Astro.redirect('/');
+}
+
+const loaded = await loadGuestHireByToken(token);
+if (!loaded) {
+  return Astro.redirect('/');
+}
+
+const jobId = String(loaded.job._id);
+return Astro.redirect(`/founder/roles/${jobId}?pane=chat&guest=${encodeURIComponent(token)}`);
+---

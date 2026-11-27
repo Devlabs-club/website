@@ -22,10 +22,18 @@ function isPublicBuilderPath(pathname: string): boolean {
   return PUBLIC_BUILDER_PATHS.some((pattern) => pattern.test(pathname));
 }
 
-function requiresAuth(pathname: string): boolean {
+/** Guest hire landing: /founder/roles/:id?guest=gh_… is public so the real workspace can load. */
+function isGuestHireRolePath(pathname: string, searchParams: URLSearchParams): boolean {
+  if (!/^\/founder\/roles\/[a-f0-9]{24}$/i.test(pathname)) return false;
+  const guest = searchParams.get('guest') || '';
+  return guest.startsWith('gh_');
+}
+
+function requiresAuth(pathname: string, searchParams: URLSearchParams): boolean {
   if (pathname.startsWith('/api/')) return false;
   if (!AUTH_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) return false;
   if (isPublicBuilderPath(pathname)) return false;
+  if (isGuestHireRolePath(pathname, searchParams)) return false;
   return true;
 }
 
@@ -52,8 +60,8 @@ function hasRole(payload: JWTPayload, roles: string[]): boolean {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  const { pathname, search } = context.url;
-  if (!requiresAuth(pathname)) return next();
+  const { pathname, search, searchParams } = context.url;
+  if (!requiresAuth(pathname, searchParams)) return next();
 
   const runtime = runtimeEnvFromLocals(context.locals);
   const cookieHeader = context.request.headers.get('cookie') || '';

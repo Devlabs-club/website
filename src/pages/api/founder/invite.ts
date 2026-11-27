@@ -4,7 +4,6 @@ import { connectAdminDB } from '@/lib/mongodb';
 import { resolveFounderIdentity, okJson, errorJson } from '@/lib/founderAgent/service';
 import JobPosting from '@/models/founder/JobPosting';
 import BuilderProfile from '@/models/talent/BuilderProfile';
-import FounderProfile from '@/models/talent/FounderProfile';
 import IntroRequest from '@/models/talent/IntroRequest';
 import MatchRecord from '@/models/talent/MatchRecord';
 import { deliverIntroRequest } from '@/lib/talent/introFlow';
@@ -26,15 +25,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   await connectAdminDB();
-  const founderProfile = await FounderProfile.findOne({ founderEmail: identity.email })
-    .select('schedulingLink')
-    .lean();
-  if (!(founderProfile as any)?.schedulingLink) {
+  const { requireFounderIntroReady } = await import('@/lib/talent/founderIntroReady');
+  const introReady = await requireFounderIntroReady(identity);
+  if (!introReady.ok) {
     return new Response(
       JSON.stringify({
         success: false,
-        code: 'SCHEDULING_LINK_REQUIRED',
-        error: 'Add your Cal.com or Calendly link before inviting builders.',
+        code: introReady.code,
+        error: introReady.error,
+        missing: introReady.missing,
       }),
       { status: 400, headers: { 'Content-Type': 'application/json' } }
     );

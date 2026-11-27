@@ -116,6 +116,26 @@ type OpenRouterUserContentPart =
       file: { filename: string; file_data: string };
     };
 
+/** Models sometimes return text as a string, sometimes as content parts. */
+function readMessageText(content: unknown): string | null {
+  if (typeof content === 'string') {
+    const trimmed = content.trim();
+    return trimmed || null;
+  }
+  if (!Array.isArray(content)) return null;
+  const text = content
+    .map((part) => {
+      if (typeof part === 'string') return part;
+      if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
+        return (part as { text: string }).text;
+      }
+      return '';
+    })
+    .join('')
+    .trim();
+  return text || null;
+}
+
 function toOpenRouterFilePart(file: OpenRouterFileAttachment): OpenRouterUserContentPart {
   const mime = file.mimeType || 'application/pdf';
   return {
@@ -168,9 +188,9 @@ export async function generateOpenRouterReply(params: {
     body.response_format = { type: 'json_object' };
   }
   const data = await callOpenRouter(body);
-  const content = (data as any)?.choices?.[0]?.message?.content;
-  if (!content || typeof content !== 'string') throw new Error('OpenRouter returned empty response');
-  return content.trim();
+  const content = readMessageText((data as any)?.choices?.[0]?.message?.content);
+  if (!content) throw new Error('OpenRouter returned empty response');
+  return content;
 }
 
 // ── Agent reply with tool calling ────────────────────────────────────────────
@@ -199,7 +219,7 @@ export async function generateOpenRouterAgentTurn(params: {
   const choice = data?.choices?.[0];
   const msg = choice?.message;
   return {
-    content: msg?.content ?? null,
+    content: readMessageText(msg?.content),
     tool_calls: msg?.tool_calls ?? undefined,
   };
 }

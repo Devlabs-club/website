@@ -25,6 +25,8 @@ type AgentChatPanelProps = {
   value: string;
   onChange: (value: string) => void;
   onSend: () => void;
+  onQuickReply?: (reply: string) => void;
+  quickReplies?: string[];
   placeholder?: string;
   endRef?: React.RefObject<HTMLDivElement | null>;
   loadingFallback?: React.ReactNode;
@@ -53,7 +55,7 @@ function AssistantReply({ content }: { content: string }) {
 }
 
 export function AgentChatPanel({
-  title = "Agent Conversation",
+  title = "Chat",
   subtitle,
   messages,
   loading = false,
@@ -62,6 +64,8 @@ export function AgentChatPanel({
   value,
   onChange,
   onSend,
+  onQuickReply,
+  quickReplies = [],
   placeholder = "Suggest changes…",
   endRef,
   loadingFallback,
@@ -133,6 +137,21 @@ export function AgentChatPanel({
                 <AssistantReply key={index} content={item.content} />
               )
             )}
+            {!sending && quickReplies.length > 0 ? (
+              <div className="flex flex-wrap gap-2 pl-9" role="group" aria-label="Suggested replies">
+                {quickReplies.map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    disabled={sending || loading}
+                    onClick={() => onQuickReply?.(reply)}
+                    className="rounded-full border border-[var(--bui-line-strong)] bg-white px-3 py-1.5 text-[13px] font-medium text-[var(--bui-ink)] transition hover:border-[var(--bui-brand)] hover:text-[var(--bui-brand)] disabled:opacity-60"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {sending ? <ThinkingState steps={thinkingSteps} active /> : null}
           </>
         )}

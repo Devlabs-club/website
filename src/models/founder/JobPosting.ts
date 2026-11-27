@@ -32,9 +32,9 @@ const JobPostingSchema = new mongoose.Schema(
 
     salary: { type: String, default: null },
     budget: { type: String, default: null },
-    equity: { type: String, default: 'No' },
+    equity: { type: String, default: null },
     equityConfirmed: { type: Boolean, default: false },
-    visa: { type: String, default: 'Yes' },
+    visa: { type: String, default: null },
     visaConfirmed: { type: Boolean, default: false },
     jobType: { type: String, default: null },
     workMode: { type: String, default: null },

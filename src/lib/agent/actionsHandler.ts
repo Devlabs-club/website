@@ -574,6 +574,23 @@ export const postAgentAction: APIRoute = async ({ request, locals }) => {
         return bad('Please provide an intro message (at least 20 characters).');
       }
 
+      const { requireFounderIntroReady } = await import('@/lib/talent/founderIntroReady');
+      const introReady = await requireFounderIntroReady({
+        founderId: lifecycle.identity.founderId,
+        email,
+      });
+      if (!introReady.ok) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: introReady.error,
+            code: introReady.code,
+            missing: introReady.missing,
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
       const shortlist = await Shortlist.findOne({ opportunityId, founderEmail: email });
       if (!shortlist) return bad('Shortlist not found', 404);
       if (!shortlist.unlocked) return bad('Unlock the shortlist before requesting intros.', 403);

@@ -11,6 +11,7 @@ import {
   recordUsageEvent,
 } from '@/lib/billing/entitlements';
 import { notifyOps, opsPersonFrom } from '@/lib/opsTelegram';
+import { parseHiringQuery } from '@/lib/guestSearch/parseHiringQuery';
 
 function str(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim() : null;
@@ -28,7 +29,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   return okJson(await getFounderJobs(identity));
 };
 
-/** Create a draft role from the 3 home questions (role / tech stack / compensation). */
+/** Create a draft role from a freeform hiring prompt (or legacy role/tech/comp fields). */
 export const POST: APIRoute = async ({ request, locals }) => {
   const identity = await resolveFounderIdentity(request, locals);
   if ('error' in identity) return errorJson(identity.error, identity.status);
@@ -42,15 +43,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const roleTitle = str(body.role) || str(body.roleTitle) || 'Builder role';
-  const skills = list(body.techStack ?? body.skills);
-  const salary = str(body.compensation) || str(body.salary);
+  const query = str(body.query);
+  const parsed = query ? parseHiringQuery(query) : null;
+  const roleTitle =
+    parsed?.roleTitle || str(body.role) || str(body.roleTitle) || 'Builder role';
+  const skills = parsed?.skillsNeeded?.length
+    ? parsed.skillsNeeded
+    : list(body.techStack ?? body.skills);
+  const salary = parsed?.salary || str(body.compensation) || str(body.salary);
 
   await connectAdminDB();
 
   const company = await CompanyProfile.findOne({
     $or: [{ founderId: identity.founderId }, { founderEmail: identity.email }],
   }).lean();
+
+  const skillsLabel = skills.length ? skills.join(', ') : 'skills TBD';
+  const provisionalBrief =
+    query && query.length > 20
+      ? query
+      : `Hiring ${roleTitle}. Required skills: ${skillsLabel}.`;
 
   const job = await JobPosting.create({
     founderId: identity.founderId,
@@ -59,6 +71,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     companyId: (company as any)?._id || null,
     title: roleTitle,
     roleTitle,
+    description: provisionalBrief,
+    builderWillDo: provisionalBrief,
     company: (company as any)?.name || identity.founderName || 'My company',
     startupSummary: (company as any)?.description || null,
     industry: (company as any)?.industry || null,
@@ -67,9 +81,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     originalSkillsNeeded: skills,
     salary,
     budget: salary,
-    equity: 'No',
+    equity: null,
     equityConfirmed: false,
-    visa: 'Yes',
+    visa: null,
     visaConfirmed: false,
     billingPeriodKey: currentPeriodKey(),
     planAtCreation: roleAccess.entitlements.plan,
@@ -84,7 +98,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     eventType: 'role_created',
     opportunityId: String(job._id),
     planAtEvent: roleAccess.entitlements.plan,
-    metadata: { source: 'quick_role_intake' },
+    metadata: { source: query ? 'home_prompt' : 'quick_role_intake', query: query || null },
   });
 
   notifyOps({

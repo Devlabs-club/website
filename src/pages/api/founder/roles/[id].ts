@@ -34,7 +34,7 @@ function serializeJob(job: any) {
     salary: job.salary || job.budget || null,
     equity: job.equity || null,
     equityConfirmed: job.equityConfirmed === true,
-    visa: job.visa || 'Yes',
+    visa: job.visa || null,
     visaConfirmed: job.visaConfirmed === true,
     openings: job.openings || 1,
     skillsNeeded: job.skillsNeeded || [],

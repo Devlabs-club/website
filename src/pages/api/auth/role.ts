@@ -35,7 +35,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       {
         accountType,
         role: accountType, // mirror into role for role-based routing
-        onboardingStatus: accountType === 'builder' ? 'imessage_claim' : 'linkedin',
+        // P2: founders land on search immediately; LinkedIn/company enrichment is progressive.
+        onboardingStatus: accountType === 'builder' ? 'imessage_claim' : 'complete',
       },
       runtime
     );
@@ -66,16 +67,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const next = resolvePostAuthDestination(
       { accountType, role: accountType },
       redirectHint
-    ) || (accountType === 'founder' ? '/founder/onboarding/linkedin' : '/builder/home');
-
-    // Fresh founders with no deep link still start onboarding.
-    const destination =
-      accountType === 'founder' && next === '/founder/home' && !redirectHint
-        ? '/founder/onboarding/linkedin'
-        : next;
+    ) || (accountType === 'founder' ? '/founder/home' : '/builder/home');
 
     return json(
-      { success: true, accountType, next: destination },
+      { success: true, accountType, next },
       200,
       { 'Set-Cookie': buildAuthTokenCookie(freshToken) }
     );

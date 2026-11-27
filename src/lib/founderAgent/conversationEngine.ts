@@ -157,11 +157,11 @@ export function buildConversationAgenda(params: {
     gaps.push('description');
     if (!productSnippet) {
       guidance.push(
-        'Product is unknown. If the founder says they want someone on "the product" or "the whole product", ask what the company actually builds and who it is for. Persist that with update_company_info (productSummary) and edit_job description. Do NOT call search_talent until the product is known.'
+        'Product is unknown. After a provisional search (title + skills), ask one optional question about what the company builds and who it is for. Persist with update_company_info (productSummary) and edit_job description. Do not block the first search on this.'
       );
     } else if (isVagueProductOwnership(description)) {
       guidance.push(
-        'Ownership is still vague (work on the product). Ask a sharper question about the first surface or feature they will own.'
+        'Ownership is still vague (work on the product). After showing provisional matches, ask a sharper optional question about the first surface or feature they will own.'
       );
     }
   }
@@ -205,18 +205,22 @@ export function buildConversationAgenda(params: {
     'Ask ONE focused question per turn. Persist answers with edit_job before asking the next thing.',
     'If the founder pastes a huge skill list, distill must vs nice — do not accept everything as must-have.',
     'If the founder complains that a builder needs sponsorship while they do not sponsor, REMOVE/EXCLUDE that builder and enforce visa=No. Do NOT flip visa to Yes.',
+    'When title + at least two skills exist, start a provisional search even if product, preferences, visa, or equity are unknown.',
     'After a search, mention the Recommended tab once. Do not repeat "look at the pane on the right" on every follow-up.'
   );
+
+  const readyForProvisionalSearch = Boolean(title) && hasCoreSkills;
 
   let phase: ConversationPhase = 'gathering';
   if (params.hasSearchResults) {
     phase = 'post_search';
   } else if (!params.historyLength) {
     phase = 'bootstrap';
+  } else if (readyForProvisionalSearch) {
+    // Title + skills are enough; remaining gaps are optional post-search refinements.
+    phase = 'searching';
   } else if (gaps.length === 0 || (gaps.length === 1 && gaps[0] === 'visa_equity')) {
     phase = 'confirming';
-  } else if (descriptionKnown && hasCoreSkills && hasPrefs && salary && visaConfirmed && equityConfirmed) {
-    phase = 'searching';
   }
 
   const nextQuestionHint = pickNextQuestionHint({
@@ -225,10 +229,14 @@ export function buildConversationAgenda(params: {
     productSnippet,
     title,
     salary,
+    skills,
     visaConfirmed,
     equityConfirmed,
     descriptionKnown,
     descriptionIsVague: isVagueProductOwnership(description),
+    readyForProvisionalSearch,
+    hasSearchResults: Boolean(params.hasSearchResults),
+    isBootstrap: !params.historyLength,
   });
 
   return {
@@ -249,13 +257,28 @@ function pickNextQuestionHint(params: {
   productSnippet: string | null;
   title: string | null;
   salary: string;
+  skills: string[];
   visaConfirmed: boolean;
   equityConfirmed: boolean;
   descriptionKnown: boolean;
   descriptionIsVague: boolean;
+  readyForProvisionalSearch: boolean;
+  hasSearchResults: boolean;
+  isBootstrap: boolean;
 }): string | null {
   const role = params.title || 'this role';
   const company = params.companyLabel || 'your company';
+  const skillsLabel = params.skills.slice(0, 4).join(', ');
+  const salaryLabel = params.salary || 'the stated budget';
+
+  if (params.isBootstrap && params.readyForProvisionalSearch) {
+    return `Acknowledge you are finding ${role} builders${skillsLabel ? ` with ${skillsLabel}` : ''} within ${salaryLabel}. Say you will show matches first. Then ask ONE optional ranking question (what matters most), with a skip path. Do not claim results exist yet. Do not ask for company product before search.`;
+  }
+
+  if (params.readyForProvisionalSearch && !params.hasSearchResults) {
+    return `Run search_talent for ${role} now. After results (or while searching), ask one optional refinement that most affects ranking.`;
+  }
+
   const gap = params.gaps[0];
   if (!gap) {
     return `Brief looks solid. Confirm you're ready and run search_talent for ${role}.`;
@@ -263,12 +286,12 @@ function pickNextQuestionHint(params: {
   switch (gap) {
     case 'description':
       if (params.productSnippet) {
-        return `We know ${company} builds: "${params.productSnippet.slice(0, 120)}". Ask what this ${role} will own first — a specific feature, or the broader product.`;
+        return `We know ${company} builds: "${params.productSnippet.slice(0, 120)}". Optionally ask what this ${role} will own first — a specific feature, or the broader product. Search can proceed either way.`;
       }
       if (params.descriptionIsVague) {
-        return `The founder said they want someone on the product, but we do not know the product. Ask what ${company} actually builds and who it is for. Persist with update_company_info (productSummary) and edit_job description. Do NOT search yet.`;
+        return `The founder said they want someone on the product, but we do not know the product. Optionally ask what ${company} actually builds and who it is for after provisional search. Persist with update_company_info (productSummary) and edit_job description.`;
       }
-      return `Ask what ${company} builds and what the ${role} will actually own day to day. If they say "the product", you still need to know what the product is. Do not search until that is known.`;
+      return `Optionally ask what ${company} builds and what the ${role} will own day to day after provisional results. Do not gate the first search on this.`;
     case 'skills_core':
       return `Ask for the 3–6 must-have technologies for ${role}. If they dump a long list, propose a distilled must/nice split.`;
     case 'experience':
@@ -279,10 +302,10 @@ function pickNextQuestionHint(params: {
       return `Confirm compensation for ${role}.`;
     case 'visa_equity':
       if (!params.visaConfirmed && !params.equityConfirmed) {
-        return `Confirm once: visa sponsorship default Yes, equity default No — or capture their overrides in one turn.`;
+        return `Visa sponsorship and equity are still unknown. Ask optionally after results — do not invent Yes/No defaults.`;
       }
-      if (!params.visaConfirmed) return `Confirm visa sponsorship for ${role} once.`;
-      return `Confirm equity for ${role} once.`;
+      if (!params.visaConfirmed) return `Optionally confirm visa sponsorship for ${role}.`;
+      return `Optionally confirm equity for ${role}.`;
     default:
       return null;
   }
@@ -295,17 +318,25 @@ export function buildFallbackOpener(agenda: ConversationAgenda): string {
   const company = agenda.companyLabel || 'your company';
   const title = clean(agenda.knownFacts.roleTitle) || 'this role';
   const product = agenda.productSnippet;
+  const skills = Array.isArray(agenda.knownFacts.stackFromIntake)
+    ? (agenda.knownFacts.stackFromIntake as string[]).filter(Boolean)
+    : [];
+  const salary = clean(agenda.knownFacts.salary);
+  const hasCoreSkills = skills.length >= 2;
+
+  // Search-first bootstrap when intake already has title + skills.
+  if (agenda.phase === 'bootstrap' && title && hasCoreSkills) {
+    const skillsLabel = skills.slice(0, 4).join(', ');
+    const budgetBit = salary ? ` within ${salary}` : '';
+    return `I'm finding ${title} builders with ${skillsLabel}${budgetBit}. I'll show you potential matches first. One thing that will help me rank them better: what matters most for this role?`;
+  }
 
   if (agenda.gaps[0] === 'description' && product) {
     const snippet = product.length > 100 ? `${product.slice(0, 97).trimEnd()}...` : product;
     return `Hey! Based on what ${company} is building (${snippet}), what should this ${title} own first, a specific feature or the broader product?`;
   }
   if (agenda.gaps[0] === 'description' && !product) {
-    const existing = clean(agenda.knownFacts.descriptionPreview);
-    if (existing && isVagueProductOwnership(existing)) {
-      return `Hey! I've got the ${title} brief started. What does ${company} actually build, and who is it for? I need that before I can find the right builder.`;
-    }
-    return `Hey! I've got the ${title} brief started for ${company}. What will this person actually build and own first?`;
+    return `Hey! I've got the ${title} brief started for ${company}. I'll search with what we have. Optionally, what will this person actually build and own first?`;
   }
   if (product && agenda.doNotAsk.includes('what_will_they_build')) {
     const snippet = product.length > 100 ? `${product.slice(0, 97).trimEnd()}...` : product;
@@ -329,7 +360,7 @@ export function buildFallbackOpener(agenda: ConversationAgenda): string {
     return `Hey! ${title} at ${company} is shaping up. Any must-have preferences (domain, companies, schools, proof), or should I search with no extras?`;
   }
   if (agenda.gaps[0] === 'visa_equity') {
-    return `Hey! ${title} at ${company} looks ready. Cool if I set visa sponsorship to Yes and equity to No, or do you want different defaults?`;
+    return `Hey! ${title} at ${company} looks ready. Visa sponsorship and equity are still unconfirmed. Want to set those now, or keep refining matches first?`;
   }
   return `Hey! Let's get the ${title} role at ${company} tight so I can find the right builder. What matters most for this hire?`;
 }

@@ -6,9 +6,9 @@ import {
   generateOpenRouterAgentTurn,
   generateOpenRouterReply,
   getOpenRouterChatModel,
-  getOpenRouterReasoningModel,
   hasOpenRouterConfig,
   type AgentMessage,
+  type OpenRouterAgentResponse,
   type ToolDefinition,
 } from '@/lib/openrouter';
 import '@/models/user.tsx';
@@ -43,6 +43,10 @@ import {
   isVagueProductOwnership,
   looksLikeSkillDump,
 } from '@/lib/founderAgent/conversationEngine';
+import {
+  isJobBriefThin,
+  PROVISIONAL_SEARCH_QUICK_REPLIES,
+} from '@/lib/founderAgent/searchGates';
 import { compileSearchPlan, getPlanRetrievalTerms } from '@/lib/talent/searchPlan';
 import { retrieveSemanticBuilderCandidates, type SemanticScoreMap } from '@/lib/talent/embeddings/searchTalentEmbeddings';
 import { searchTalentSearchIndex } from '@/lib/talent/searchIndex';
@@ -132,21 +136,24 @@ Personalization (critical):
 - Context JSON includes conversationAgenda, founderProfile, and company enrichment. Follow agenda.nextQuestionHint and agenda.doNotAsk.
 - Lead with the company/product by name when you know it. Never ask generic questions that ignore enrichment.
 - If agenda.doNotAsk includes what_will_they_build, do NOT ask what they will build. Use product context and move to the next gap.
-- If conversationAgenda.productSnippet is null, you do NOT know the product. "Work on the product" / "the whole product" is not a brief. Ask what the company builds and who it is for, persist with update_company_info (productSummary) and edit_job description, and do NOT call search_talent yet.
+- If conversationAgenda.productSnippet is null, you do NOT know the product yet. That is OK for a provisional search when title + skills exist. Ask product/ownership as an optional refinement AFTER search_talent has started or results are visible. Never block the first search on a company-description question.
 - If the founder pastes a long skills dump (or skillsAreBloated), distill to 3–6 must-have technologies and put the rest in niceToHaveSkills via edit_job. Confirm that split. Never store 15+ skills as must-haves.
 
 Rules:
 - You have two jobs: conversation and tool use.
 - Use chat history and company/job context before asking.
 - One chat session maps to one role/job. Do not mix role context across sessions.
-- Be proactive: finish a strong brief, then search. Stop over-asking once the brief is solid.
-- Treat founder phrases like "build a chat interface" as description. If they say broader product AND company enrichment exists, write description from that enrichment. If enrichment is missing, ask what the product is. Never search on title + seniority alone.
-- Default policy before confirmation: visa sponsorship Yes, equity No. Confirm BOTH once. Parse multi-intent replies in one turn (e.g. "yes I'll pay 120k", "no visa", "yes equity").
-- Once visaConfirmed or equityConfirmed is true in context, NEVER re-ask that topic.
+- Be proactive: when title + at least two skills exist, call search_talent for a provisional search. Clarify product, preferences, visa, or equity optionally after results.
+- Treat founder phrases like "build a chat interface" as description. If they say broader product AND company enrichment exists, write description from that enrichment. If enrichment is missing, still search when title + skills exist, then ask one optional product question.
+- Visa sponsorship and equity stay unknown until the founder explicitly sets them. Do not invent Yes/No defaults. Once visaConfirmed or equityConfirmed is true in context, NEVER re-ask that topic.
 - Use create_job / edit_job as the structured contract. Auto-fill responsibilities from company + role when missing.
 - Keep preferences as searchRequirements with importance "must" or "nice".
-- Use edit_job to persist answers before the next question. On thin roles, edit does not mean you searched — do not claim you pulled builders.
+- Use edit_job to persist answers before the next question. Do not claim you found builders until search_talent actually returned results.
 - When announcing a search, you MUST call search_talent in the same turn.
+
+Questions about the current shortlist:
+- If the founder asks who is recommended, where they are, why someone matched, or to filter or narrow the current list, answer with list_shortlist, inspect_talent_pool, keep_builders, or remove_builders.
+- Do not call search_talent or edit_job for those questions. Search again only when they change the role or explicitly ask to search again.
 
 Shortlist control (you have full CRUD):
 - list_shortlist: see who is in the pool with sponsorship signals.
@@ -515,12 +522,30 @@ function billingErrorJson(result: ReturnType<typeof entitlementErrorResponse>, s
 
 export { okJson, errorJson, billingErrorJson };
 
+function extractGuestHireToken(request: Request): string | null {
+  const header = String(request.headers.get('x-guest-hire-token') || '').trim();
+  if (header.startsWith('gh_')) return header;
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const match = cookieHeader.match(/(?:^|;\s*)devlabs_guest_hire=(gh_[A-Za-z0-9_-]+)/);
+  return match?.[1] || null;
+}
+
 export async function resolveFounderIdentity(request: Request, locals?: App.Locals): Promise<FounderIdentity | { error: string; status: number }> {
   const runtime = runtimeEnvFromLocals(locals as App.Locals);
   const authHeader = request.headers.get('Authorization');
   const cookieHeader = request.headers.get('Cookie') || '';
   const token = extractTokenFromHeader(authHeader) || extractTokenFromCookies(cookieHeader);
-  if (!token) return { error: 'Please log in to continue.', status: 401 };
+
+  // Anonymous guest-hire sessions reuse the real founder APIs with a synthetic identity.
+  if (!token) {
+    const guestToken = extractGuestHireToken(request);
+    if (!guestToken) return { error: 'Please log in to continue.', status: 401 };
+    await connectAdminDB();
+    const { guestIdentityFromToken, loadGuestHireByToken } = await import('@/lib/guestSearch/guestHire');
+    const loaded = await loadGuestHireByToken(guestToken);
+    if (!loaded) return { error: 'Guest search not found or expired.', status: 401 };
+    return guestIdentityFromToken(guestToken);
+  }
 
   const decoded = verifyToken(token, runtime as RuntimeEnv);
   if (!decoded?.email) return { error: 'Session expired. Please log in again.', status: 401 };
@@ -821,12 +846,6 @@ Treat missing evidence as unknown. If a requested preference has no verified mat
   }
 }
 
-function shouldUseReasoningModel(message: string) {
-  return /\b(search|find|recommend|candidate|builder|talent|shortlist|pool|rerank|compare|why|github|social|twitter|linkedin|sponsorship|visa|best fit|trade-?off|mumbai|location|based|india)\b/i.test(
-    message
-  );
-}
-
 function compactDescription(value: string | null, fallback: string) {
   const text = (value || fallback).replace(/\s+/g, ' ').trim();
   return text.length > 110 ? `${text.slice(0, 107).trimEnd()}...` : text;
@@ -1013,9 +1032,9 @@ function serializeJob(job: any) {
     roleTitle: raw.roleTitle || raw.title,
     description: raw.description || raw.builderWillDo || raw.startupSummary || '',
     salary: raw.salary || raw.budget || null,
-    equity: raw.equity || DEFAULT_EQUITY,
+    equity: cleanString(raw.equity) || null,
     equityConfirmed: raw.equityConfirmed === true,
-    visa: raw.visa || DEFAULT_VISA_SPONSORSHIP,
+    visa: cleanString(raw.visa) || null,
     visaConfirmed: raw.visaConfirmed === true,
     jobType: raw.jobType || raw.workType || raw.roleType?.[0] || null,
     workMode: raw.workMode || raw.locationPreference || null,
@@ -1194,6 +1213,92 @@ async function toolListShortlist(identity: FounderIdentity, args: Record<string,
   };
 }
 
+type ChatToolContext = {
+  /** Chat turns skip the slow reasoning rerank so the founder gets an answer. */
+  interactiveSearch?: boolean;
+  /** edit_job should not search when search_talent is already in this turn. */
+  skipEditSearch?: boolean;
+  completedSearch?: { jobId: string; search: any } | null;
+};
+
+const SHORTLIST_MATCH_LABELS = new Set(['Strong Match', 'Good Match', 'Possible Match', 'Weak Match']);
+
+function toPlainShortlistCandidate(candidate: any) {
+  const matchLabel = SHORTLIST_MATCH_LABELS.has(candidate?.matchLabel) ? candidate.matchLabel : 'Possible Match';
+  const matchScore = Number(candidate?.matchScore);
+  const label = String(candidate?.anonymousLabel || matchLabel || 'Builder').trim() || 'Builder';
+  return {
+    matchRecordId: candidate?.matchRecordId || null,
+    builderId: candidate.builderId,
+    anonymousLabel: label,
+    matchScore: Number.isFinite(matchScore) ? Math.max(0, Math.min(100, Math.round(matchScore))) : 0,
+    profileStrength: Number(candidate?.profileStrength) || 0,
+    matchLabel,
+    roleType: candidate?.roleType || null,
+    topSkills: Array.isArray(candidate?.topSkills) ? candidate.topSkills : [],
+    proofSummary: candidate?.proofSummary || null,
+    availabilitySummary: candidate?.availabilitySummary || null,
+    whyTheyMatch: candidate?.whyTheyMatch || null,
+    requirementFindings: Array.isArray(candidate?.requirementFindings) ? candidate.requirementFindings : [],
+  };
+}
+
+/** Replace candidates with plain objects so a missing anonymousLabel cannot fail validation. */
+async function persistShortlistCandidates(
+  shortlist: any,
+  candidates: any[],
+  extra: Record<string, unknown> = {}
+) {
+  const plain = candidates.map(toPlainShortlistCandidate);
+  const totalMatches = plain.length;
+  const strongMatchCount = plain.filter((candidate) => candidate.matchLabel === 'Strong Match').length;
+  await Shortlist.updateOne(
+    { _id: shortlist._id },
+    {
+      $set: {
+        candidates: plain,
+        totalMatches,
+        strongMatchCount,
+        ...extra,
+      },
+    }
+  );
+  shortlist.candidates = plain;
+  shortlist.totalMatches = totalMatches;
+  shortlist.strongMatchCount = strongMatchCount;
+  Object.assign(shortlist, extra);
+}
+
+function compactToolResultForModel(result: Record<string, unknown>): string {
+  const search = result.search as any;
+  const compact: Record<string, unknown> = {
+    error: result.error || undefined,
+    message: typeof result.message === 'string' ? result.message.slice(0, 1500) : undefined,
+    updatedFields: result.updatedFields,
+    shortlistChanged: result.shortlistChanged,
+    needsFollowup: result.needsFollowup,
+    searchSkippedThin: result.searchSkippedThin,
+    kept: result.kept,
+    removed: result.removed,
+    remaining: result.remaining,
+    locationMix: result.locationMix,
+  };
+  if (search && typeof search === 'object') {
+    compact.search = {
+      skipped: search.skipped === true,
+      reason: search.reason,
+      totalFound: search.totalFound,
+      strongCount: search.strongCount,
+      noRelevantMatches: search.noRelevantMatches,
+      poolNarrative: typeof search.poolNarrative === 'string' ? search.poolNarrative.slice(0, 1200) : undefined,
+    };
+  }
+  if (Array.isArray(result.builders)) compact.builders = result.builders.slice(0, 12);
+  if (Array.isArray(result.evidence)) compact.evidence = result.evidence.slice(0, 6);
+  const text = JSON.stringify(compact);
+  return text.length > 7000 ? text.slice(0, 7000) : text;
+}
+
 async function toolRemoveBuilders(identity: FounderIdentity, args: Record<string, unknown>, session: any) {
   const resolved = await resolveJobForSession(identity, args, session);
   if ('error' in resolved) return resolved;
@@ -1211,13 +1316,10 @@ async function toolRemoveBuilders(identity: FounderIdentity, args: Record<string
   }
 
   const removeIds = new Set(matched.map((m) => m.builderId));
-  shortlist.candidates = (shortlist.candidates || []).filter((c: any) => !removeIds.has(String(c.builderId)));
+  const remaining = (shortlist.candidates || []).filter((c: any) => !removeIds.has(String(c.builderId)));
   const hidden = new Set((shortlist.hiddenBuilderIds || []).map(String));
   for (const id of removeIds) hidden.add(id);
-  shortlist.hiddenBuilderIds = Array.from(hidden);
-  shortlist.totalMatches = shortlist.candidates.length;
-  shortlist.strongMatchCount = shortlist.candidates.filter((c: any) => c.matchLabel === 'Strong Match').length;
-  await shortlist.save();
+  await persistShortlistCandidates(shortlist, remaining, { hiddenBuilderIds: Array.from(hidden) });
 
   const reason = cleanString(args.reason);
   return {
@@ -1260,16 +1362,14 @@ async function toolKeepBuilders(identity: FounderIdentity, args: Record<string, 
       name: c.anonymousLabel || null,
     }));
 
-  shortlist.candidates = kept;
   const hideOthers = args.hideOthers !== false;
+  const hidden = new Set((shortlist.hiddenBuilderIds || []).map(String));
   if (hideOthers) {
-    const hidden = new Set((shortlist.hiddenBuilderIds || []).map(String));
     for (const row of removed) hidden.add(row.builderId);
-    shortlist.hiddenBuilderIds = Array.from(hidden);
   }
-  shortlist.totalMatches = shortlist.candidates.length;
-  shortlist.strongMatchCount = shortlist.candidates.filter((c: any) => c.matchLabel === 'Strong Match').length;
-  await shortlist.save();
+  await persistShortlistCandidates(shortlist, kept, {
+    hiddenBuilderIds: Array.from(hidden),
+  });
 
   const reason = cleanString(args.reason);
   return {
@@ -1306,13 +1406,10 @@ async function toolExcludeBuilders(identity: FounderIdentity, args: Record<strin
   }
 
   const removeIds = new Set(allIds);
-  shortlist.candidates = (shortlist.candidates || []).filter((c: any) => !removeIds.has(String(c.builderId)));
+  const remainingCandidates = (shortlist.candidates || []).filter((c: any) => !removeIds.has(String(c.builderId)));
   const hidden = new Set((shortlist.hiddenBuilderIds || []).map(String));
   for (const id of removeIds) hidden.add(id);
-  shortlist.hiddenBuilderIds = Array.from(hidden);
-  shortlist.totalMatches = shortlist.candidates.length;
-  shortlist.strongMatchCount = shortlist.candidates.filter((c: any) => c.matchLabel === 'Strong Match').length;
-  await shortlist.save();
+  await persistShortlistCandidates(shortlist, remainingCandidates, { hiddenBuilderIds: Array.from(hidden) });
 
   const excluded = await persistJobExclusions(job, allIds);
   const reason = cleanString(args.reason);
@@ -1335,7 +1432,8 @@ async function toolRefreshShortlist(
   identity: FounderIdentity,
   args: Record<string, unknown>,
   session: any,
-  userText = ''
+  userText = '',
+  ctx?: ChatToolContext
 ) {
   const resolved = await resolveJobForSession(identity, args, session);
   if ('error' in resolved) return resolved;
@@ -1344,7 +1442,11 @@ async function toolRefreshShortlist(
   if (!shortlist || !Array.isArray(shortlist.candidates) || !shortlist.candidates.length) {
     const rerun = args.rerunSearchIfEmpty !== false;
     if (rerun && !isJobBriefThin(job)) {
-      const search = await runSearchForJob(identity, job, 'balanced', { force: true });
+      const search = await runSearchForJob(identity, job, 'balanced', {
+        force: true,
+        interactive: ctx?.interactiveSearch === true,
+        trigger: 'chat',
+      });
       return {
         refreshed: true,
         reranSearch: true,
@@ -1387,18 +1489,18 @@ async function toolRefreshShortlist(
   });
 
   if (removed.length) {
-    shortlist.candidates = kept;
     const hidden = new Set((shortlist.hiddenBuilderIds || []).map(String));
     for (const row of removed) hidden.add(row.builderId);
-    shortlist.hiddenBuilderIds = Array.from(hidden);
-    shortlist.totalMatches = kept.length;
-    shortlist.strongMatchCount = kept.filter((c: any) => c.matchLabel === 'Strong Match').length;
-    await shortlist.save();
+    await persistShortlistCandidates(shortlist, kept, { hiddenBuilderIds: Array.from(hidden) });
     await persistJobExclusions(job, removed.map((r) => r.builderId));
   }
 
   if (!kept.length && args.rerunSearchIfEmpty !== false && !isJobBriefThin(job)) {
-    const search = await runSearchForJob(identity, job, 'balanced', { force: true });
+    const search = await runSearchForJob(identity, job, 'balanced', {
+      force: true,
+      interactive: ctx?.interactiveSearch === true,
+      trigger: 'chat',
+    });
     return {
       refreshed: true,
       removed,
@@ -1492,25 +1594,6 @@ async function appendMessage(params: {
   return message;
 }
 
-/**
- * A role brief is "thin" (usually pre-created from the 3-question quick intake) until it
- * has a real description, at least two skills, and at least one preference. We must not
- * auto-run the builder search on a thin brief, e.g. when the founder only edits the title
- * or says "work on the product" without saying what the product is.
- */
-function isJobBriefThin(job: any, productSnippet: string | null = null): boolean {
-  const snippet =
-    productSnippet ||
-    cleanString(job?.startupSummary) ||
-    cleanString(job?.productSummary) ||
-    null;
-  const skills = Array.isArray(job?.skillsNeeded) ? job.skillsNeeded : [];
-  const preferences = Array.isArray(job?.searchRequirements) ? job.searchRequirements : [];
-  const hasDescription = hasRealDescription(job, snippet && snippet.length > 20 ? snippet : null);
-  const hasPreferences = preferences.length > 0;
-  return !hasDescription || skills.length < 2 || !hasPreferences;
-}
-
 async function collectFailingPriorBuilderIds(jobId: string, opportunity: any): Promise<string[]> {
   if (!jobId) return [];
   const prior = await Shortlist.findOne({ opportunityId: jobId }).select('candidates.builderId').lean();
@@ -1569,7 +1652,7 @@ async function runSearchForJob(
   identity: FounderIdentity,
   job: any,
   searchMode: SearchMode = 'balanced',
-  options: { force?: boolean } = {}
+  options: { force?: boolean; trigger?: string; interactive?: boolean } = {}
 ) {
   const startedAt = Date.now();
   const { entitlements } = await getFounderEntitlements(identity);
@@ -2003,8 +2086,8 @@ async function runSearchForJob(
       shouldAffectRanking: f.shouldAffectRanking,
       createdAt: f.createdAt,
     })),
-    enableLlmRerank: openRequirements.length > 0 && hasOpenRouterConfig(),
-    generateReply: openRequirements.length > 0 && hasOpenRouterConfig()
+    enableLlmRerank: !options.interactive && openRequirements.length > 0 && hasOpenRouterConfig(),
+    generateReply: !options.interactive && openRequirements.length > 0 && hasOpenRouterConfig()
       ? (systemPrompt, userPrompt) =>
           generateOpenRouterReply({
             model: 'reasoning',
@@ -2049,7 +2132,9 @@ async function runSearchForJob(
     },
   };
   const poolSummary = buildPoolSummary(limitedResult, oppPlain);
-  const poolNarrative = await buildFounderPoolNarrative(poolSummary);
+  const poolNarrative = options.interactive
+    ? renderPoolSummaryMarkdown(poolSummary)
+    : await buildFounderPoolNarrative(poolSummary);
   logFounderAgent('search_talent:discovery:done', {
     jobId,
     retrievalMode,
@@ -2097,6 +2182,10 @@ async function runSearchForJob(
       retrievalMode,
       scannedBuilders: result.totalScanned,
       uncappedCandidateCount: result.candidates.length,
+      trigger: options.trigger || 'manual',
+      guest: false,
+      result_count: limitedResult.candidates.length,
+      status: limitedResult.candidates.length > 0 ? 'results' : 'empty',
     },
   });
 
@@ -2107,6 +2196,8 @@ async function runSearchForJob(
     totalFound: limitedResult.candidates.length,
     strongCount: limitedResult.searchQuality.strongCandidates,
     durationMs,
+    trigger: options.trigger || 'manual',
+    first_result_elapsed_ms: limitedResult.candidates.length > 0 ? durationMs : null,
   });
   notifyOps({
     event: 'search_run',
@@ -2343,7 +2434,13 @@ async function toolFetchJob(identity: FounderIdentity, args: Record<string, unkn
   return { job: serializeJob(job) };
 }
 
-async function toolEditJob(identity: FounderIdentity, args: Record<string, unknown>, session: any, userText = '') {
+async function toolEditJob(
+  identity: FounderIdentity,
+  args: Record<string, unknown>,
+  session: any,
+  userText = '',
+  ctx?: ChatToolContext
+) {
   const nestedFields = args.fields && typeof args.fields === 'object' ? args.fields as Record<string, unknown> : {};
   const mergedArgs = { ...nestedFields, ...args };
   const jobId = cleanString(mergedArgs.jobId) || cleanString(mergedArgs.opportunityId) || (session?.jobId ? String(session.jobId) : null);
@@ -2491,17 +2588,12 @@ async function toolEditJob(identity: FounderIdentity, args: Record<string, unkno
     await session.save();
   }
 
-  // Only auto-rerun the search when the brief is already solid. On a thin/pre-created
-  // role (e.g. the founder just changed the title), persist the edit but keep gathering
-  // detail instead of dumping match results before we've asked the real questions.
+  // Only auto-rerun when title + skills are present. Product/preferences stay optional.
   const companyProfile = await getCompany(identity);
   const productSnippet = companyProductSnippet(companyProfile, null) || cleanString(job.startupSummary) || null;
   if (isJobBriefThin(job, productSnippet)) {
-    const thinMessage = !hasRealDescription(job, productSnippet)
-      ? (productSnippet
-          ? 'Updated the role. I still need a clearer picture of what they will own day to day before I search.'
-          : 'Updated the role. I do not know the product yet, so I have not searched. What does the company build, and who is it for?')
-      : 'Updated the role. Keep gathering the brief (description, then experience and preferences) before searching.';
+    const thinMessage =
+      'Updated the role. I still need a title and at least two must-have skills before I can search.';
     // Still refilter an existing shortlist when visa flips to No (Diya-class bug).
     if (fields.visa === 'No' || (fields.visaConfirmed && opportunityDoesNotSponsor(job))) {
       const refresh = (await toolRefreshShortlist(
@@ -2513,23 +2605,38 @@ async function toolEditJob(identity: FounderIdentity, args: Record<string, unkno
       return {
         job: serializeJob(job),
         updatedFields: Object.keys(fields),
-        search: { skipped: true, reason: 'Role brief is still thin; gather more detail before searching.' },
+        search: { skipped: true, reason: 'Role needs a title and at least two skills before searching.' },
         searchSkippedThin: true,
         shortlistChanged: Boolean(refresh.shortlistChanged),
         refresh,
         message: refresh.shortlistChanged
-          ? `${refresh.message || 'Filtered the pool.'} Keep gathering the brief before a full search.`
+          ? `${refresh.message || 'Filtered the pool.'} Add a title and skills to run a full search.`
           : thinMessage,
       };
     }
     return {
       job: serializeJob(job),
       updatedFields: Object.keys(fields),
-      search: { skipped: true, reason: 'Role brief is still thin; gather more detail before searching.' },
+      search: { skipped: true, reason: 'Role needs a title and at least two skills before searching.' },
       searchSkippedThin: true,
       message: thinMessage,
     };
   }
+
+  if (ctx?.skipEditSearch) {
+    return {
+      job: serializeJob(job),
+      updatedFields: Object.keys(fields),
+      search: { skipped: true, reason: 'search_talent in this turn will run the search once.' },
+      message: 'Updated the role.',
+    };
+  }
+
+  const searchOptions = {
+    force: true as const,
+    interactive: ctx?.interactiveSearch === true,
+    trigger: ctx?.interactiveSearch ? 'chat' : 'edit_job',
+  };
 
   // Visa flipped to No: hard-refilter the pool before/alongside search so sponsorship
   // mismatches never linger in the Recommended pane.
@@ -2540,7 +2647,8 @@ async function toolEditJob(identity: FounderIdentity, args: Record<string, unkno
       session,
       userText
     )) as Record<string, any>;
-    const search = await runSearchForJob(identity, job, 'balanced', { force: true });
+    const search = await runSearchForJob(identity, job, 'balanced', searchOptions);
+    if (ctx && !search.skipped) ctx.completedSearch = { jobId: String(job._id), search };
     const removed = Array.isArray(refresh.removed) ? refresh.removed : [];
     return {
       job: serializeJob(job),
@@ -2559,7 +2667,8 @@ async function toolEditJob(identity: FounderIdentity, args: Record<string, unkno
     };
   }
 
-  const search = await runSearchForJob(identity, job, 'balanced', { force: true });
+  const search = await runSearchForJob(identity, job, 'balanced', searchOptions);
+  if (ctx && !search.skipped) ctx.completedSearch = { jobId: String(job._id), search };
   return {
     job: serializeJob(job),
     updatedFields: Object.keys(fields),
@@ -2591,7 +2700,13 @@ async function toolUpdateCompany(identity: FounderIdentity, args: Record<string,
   return { company: serializeCompany(company), message: `Cool, updated ${company.name}.` };
 }
 
-async function toolSearchTalent(identity: FounderIdentity, args: Record<string, unknown>, session: any, userText = '') {
+async function toolSearchTalent(
+  identity: FounderIdentity,
+  args: Record<string, unknown>,
+  session: any,
+  userText = '',
+  ctx?: ChatToolContext
+) {
   const jobId = cleanString(args.jobId) || cleanString(args.opportunityId) || (session?.jobId ? String(session.jobId) : null);
   if (!jobId || !mongoose.Types.ObjectId.isValid(jobId)) {
     logFounderAgent('tool:search_talent:invalid_job_id', { founderId: identity.founderId, args });
@@ -2604,22 +2719,29 @@ async function toolSearchTalent(identity: FounderIdentity, args: Record<string, 
     return { error: 'Job not found.' };
   }
 
-  // If the founder just confirmed the visa/equity defaults, persist that here so we don't
-  // loop on the same compensation question when the agent calls search_talent directly.
+  // Persist visa/equity only when the founder explicitly confirmed them in this turn.
+  // Never invent Yes/No defaults just to unlock search.
   const metadata = session?.metadata || {};
   let confirmationPersisted = false;
   if (job.equityConfirmed !== true) {
     const equityState = resolveEquity(args, userText, metadata);
-    if (equityState.confirmed) {
-      job.equity = job.equity || equityState.equity;
+    if (equityState.confirmed && (cleanString(args.equity) || cleanString(args.equityOffered) || /\bequity\b/i.test(userText))) {
+      job.equity = equityState.equity;
       job.equityConfirmed = true;
       confirmationPersisted = true;
     }
   }
   if (job.visaConfirmed !== true) {
     const visaState = resolveVisa(args, userText, metadata);
-    if (visaState.confirmed) {
-      job.visa = job.visa || visaState.visa;
+    if (
+      visaState.confirmed &&
+      (cleanString(args.visa) ||
+        cleanString(args.visaType) ||
+        cleanString(args.sponsorship) ||
+        cleanString(args.visaSponsorship) ||
+        /\b(visa|sponsor)/i.test(userText))
+    ) {
+      job.visa = visaState.visa;
       job.visaConfirmed = true;
       confirmationPersisted = true;
     }
@@ -2634,34 +2756,11 @@ async function toolSearchTalent(identity: FounderIdentity, args: Record<string, 
       needsFollowup: true,
       searchSkippedThin: true,
       job: serializeJob(job),
-      message: !hasRealDescription(job, productSnippet)
-        ? (productSnippet
-            ? 'I still need a clearer picture of what this person will own day to day before I search.'
-            : 'I do not know the product yet. What does the company build, and who is it for?')
-        : 'Need a bit more of the brief (skills or preferences) before I search.',
+      message: 'Need a role title and at least two must-have skills before I can search.',
     };
   }
 
-  const compensationMissing = missingCompensationFields(job);
-  if (compensationMissing.length) {
-    if (session) {
-      session.metadata = {
-        ...(session.metadata || {}),
-        createJobCompensationFollowupAsked: true,
-        defaultEquityConfirmationAsked: compensationMissing.includes('equity confirmation') || session.metadata?.defaultEquityConfirmationAsked,
-        defaultVisaConfirmationAsked: compensationMissing.includes('visa sponsorship confirmation') || session.metadata?.defaultVisaConfirmationAsked,
-        defaultCompensationConfirmationAsked: compensationMissing.includes('visa sponsorship confirmation') || compensationMissing.includes('equity confirmation') || session.metadata?.defaultCompensationConfirmationAsked,
-        createJobMissingFields: compensationMissing,
-      };
-      await session.save();
-    }
-    return {
-      needsFollowup: true,
-      missing: compensationMissing,
-      job: serializeJob(job),
-      message: createJobCompensationMessage(compensationMissing),
-    };
-  }
+  // Visa/equity/salary confirmation is optional for provisional search. Ask after results.
 
   if ((!job.responsibilities || !job.responsibilities.length) && (!job.deliverables || !job.deliverables.length)) {
     const inferredResponsibilities = await inferResponsibilitiesForJob({
@@ -2678,8 +2777,24 @@ async function toolSearchTalent(identity: FounderIdentity, args: Record<string, 
 
   const rawMode = cleanString(args.searchMode);
   const searchMode: SearchMode = rawMode === 'broad' || rawMode === 'strict' ? rawMode : 'balanced';
+  const trigger = cleanString(args.trigger) || (ctx?.interactiveSearch ? 'chat' : 'manual');
+  if (ctx?.completedSearch && ctx.completedSearch.jobId === String(job._id)) {
+    const search = ctx.completedSearch.search;
+    return {
+      job: serializeJob(job),
+      search,
+      reused: true,
+      shortlist: search.shortlist || null,
+      message: searchResultMessage(search),
+    };
+  }
   // Explicit search requests always re-run fresh rather than returning a cached shortlist.
-  const search = await runSearchForJob(identity, job, searchMode, { force: true });
+  const search = await runSearchForJob(identity, job, searchMode, {
+    force: true,
+    trigger,
+    interactive: ctx?.interactiveSearch === true,
+  });
+  if (ctx && !search.skipped) ctx.completedSearch = { jobId: String(job._id), search };
 
   if (session) {
     session.jobId = job._id;
@@ -2838,7 +2953,15 @@ async function toolInspectTalentPool(
   };
 }
 
-async function runTool(name: string, identity: FounderIdentity, session: any, args: Record<string, unknown>, userText: string, company: any): Promise<Record<string, unknown>> {
+async function runTool(
+  name: string,
+  identity: FounderIdentity,
+  session: any,
+  args: Record<string, unknown>,
+  userText: string,
+  company: any,
+  ctx?: ChatToolContext
+): Promise<Record<string, unknown>> {
   const startedAt = Date.now();
   logFounderAgent('tool:start', {
     tool: name,
@@ -2860,10 +2983,10 @@ async function runTool(name: string, identity: FounderIdentity, session: any, ar
         result = await toolFetchJob(identity, args, session);
         break;
       case 'edit_job':
-        result = await toolEditJob(identity, args, session, userText);
+        result = await toolEditJob(identity, args, session, userText, ctx);
         break;
       case 'search_talent':
-        result = await toolSearchTalent(identity, args, session, userText);
+        result = await toolSearchTalent(identity, args, session, userText, ctx);
         break;
       case 'inspect_talent_pool':
         result = await toolInspectTalentPool(identity, args, session);
@@ -2881,7 +3004,7 @@ async function runTool(name: string, identity: FounderIdentity, session: any, ar
         result = await toolExcludeBuilders(identity, args, session);
         break;
       case 'refresh_shortlist':
-        result = await toolRefreshShortlist(identity, args, session, userText);
+        result = await toolRefreshShortlist(identity, args, session, userText, ctx);
         break;
       case 'update_company_info':
         result = await toolUpdateCompany(identity, args);
@@ -2980,8 +3103,8 @@ export async function runFounderAgentChat(params: {
           skillsBloated: skills.length > 12,
           isThin,
           guidance: isThin
-            ? 'This role is still thin (likely pre-created from quick intake). Follow conversationAgenda.nextQuestionHint. Persist each answer with edit_job. Do not search until the product is known.'
-            : 'This role has a solid brief. Once the founder is ready, run search_talent.',
+            ? 'This role still needs a title and at least two must-have skills. Persist answers with edit_job, then run search_talent.'
+            : 'Title and skills are enough for a provisional search. Call search_talent now; ask optional product/ownership/preference refinements after results.',
         };
       })()
     : null;
@@ -3010,31 +3133,45 @@ export async function runFounderAgentChat(params: {
 
   const messages: AgentMessage[] = [
     { role: 'system', content: `${SYSTEM_PROMPT}\n\nContext JSON:\n${JSON.stringify(context)}` },
-    ...historyDocs.slice(-20).map((m: any) => ({
-      role: m.role === 'assistant' ? 'assistant' as const : 'user' as const,
-      content: m.content,
-    })),
+    ...historyDocs
+      .filter((m: any) => m.role === 'founder' || m.role === 'assistant')
+      .slice(-12)
+      .map((m: any) => ({
+        role: m.role === 'assistant' ? 'assistant' as const : 'user' as const,
+        content: String(m.content || '').slice(0, 1500),
+      })),
   ];
-  const modelRoute = shouldUseReasoningModel(params.message) ? 'reasoning' as const : 'chat' as const;
-
-  let agentResponse = await generateOpenRouterAgentTurn({
-    messages,
-    tools: TOOLS,
-    temperature: 0.25,
-    maxTokens: modelRoute === 'reasoning' ? 1600 : 1200,
-    model: modelRoute,
-  });
+  // Keep the conversational turn on the chat model. Reasoning rerank is reserved
+  // for the explicit search button, not for answering a question.
+  let agentResponse: OpenRouterAgentResponse;
+  try {
+    agentResponse = await generateOpenRouterAgentTurn({
+      messages,
+      tools: TOOLS,
+      temperature: 0.25,
+      maxTokens: 1200,
+      model: 'chat',
+    });
+  } catch (error) {
+    logFounderAgentError('chat:model_failed', error, { sessionId: String(session._id) });
+    agentResponse = {
+      content: 'I could not get a reply just now. Ask that again and I will pick it up.',
+    };
+  }
   logFounderAgent('chat:model_response', {
     sessionId: String(session._id),
-    model: modelRoute === 'reasoning' ? getOpenRouterReasoningModel() : getOpenRouterChatModel(),
+    model: getOpenRouterChatModel(),
     toolCalls: (agentResponse.tool_calls || []).map((tool) => tool.function.name),
     hasContent: Boolean(agentResponse.content),
   });
 
   const toolCalls: ChatToolCall[] = [];
+  const toolCtx: ChatToolContext = { interactiveSearch: true, completedSearch: null };
   let iterations = 0;
   while (agentResponse.tool_calls?.length && iterations < 4) {
     iterations++;
+    const batchNames = new Set(agentResponse.tool_calls.map((tool) => tool.function.name));
+    toolCtx.skipEditSearch = batchNames.has('search_talent');
     messages.push({
       role: 'assistant',
       content: agentResponse.content ?? null,
@@ -3048,13 +3185,14 @@ export async function runFounderAgentChat(params: {
       } catch {
         args = {};
       }
-      const result = await runTool(toolCall.function.name, params.identity, session, args, params.message, company);
+      const result = await runTool(toolCall.function.name, params.identity, session, args, params.message, company, toolCtx);
       toolCalls.push({ name: toolCall.function.name, args, result });
+      const toolContent = compactToolResultForModel(result);
       await appendMessage({
         identity: params.identity,
         session,
         role: 'tool',
-        content: JSON.stringify(result),
+        content: toolContent,
         toolName: toolCall.function.name,
         toolResult: result,
         jobId: (result as any)?.job?._id || session.jobId || null,
@@ -3062,7 +3200,7 @@ export async function runFounderAgentChat(params: {
       messages.push({
         role: 'tool',
         tool_call_id: toolCall.id,
-        content: JSON.stringify(result),
+        content: toolContent,
       });
     }
 
@@ -3071,8 +3209,8 @@ export async function runFounderAgentChat(params: {
         messages,
         tools: TOOLS,
         temperature: 0.25,
-        maxTokens: modelRoute === 'reasoning' ? 1600 : 1200,
-        model: modelRoute,
+        maxTokens: 1200,
+        model: 'chat',
       });
       logFounderAgent('chat:model_response_after_tool', {
         sessionId: String(session._id),
@@ -3160,7 +3298,7 @@ export async function runFounderAgentChat(params: {
     shortlistChanged: shortlistChanged || searchRan,
     searchNeedsFollowup,
     meta: {
-      model: modelRoute === 'reasoning' ? getOpenRouterReasoningModel() : getOpenRouterChatModel(),
+      model: getOpenRouterChatModel(),
       iterations,
     },
   };
@@ -3207,8 +3345,8 @@ export async function ensureChatBootstrap(identity: FounderIdentity, session: an
         temperature: 0.4,
         maxTokens: 180,
         systemPrompt: `You open the DevLabs founder hiring chat. Write ONE short texting-style opener (2-3 sentences max).
-Reference the company/product by name when known. Ask only the single next best question from nextQuestionHint.
-Never use em-dashes. Never sound like an AI assistant. Do not mention tools or the Recommended pane.
+Follow nextQuestionHint closely. When title + skills exist, say you are searching / will show matches first, then ask ONE optional ranking question. Do not claim results exist yet. Do not ask for company product before search.
+Never use em-dashes. Never sound like an AI assistant. Do not mention tools.
 If doNotAsk includes what_will_they_build, do not ask what they will build.`,
         userPrompt: JSON.stringify({
           founderName: identity.founderName,
@@ -3222,6 +3360,10 @@ If doNotAsk includes what_will_they_build, do not ask what they will build.`,
       opener = buildFallbackOpener(agenda);
     }
   }
+
+  const quickReplies = !isJobBriefThin(job, agenda.productSnippet)
+    ? [...PROVISIONAL_SEARCH_QUICK_REPLIES]
+    : [];
 
   await appendMessage({
     identity,
@@ -3238,10 +3380,11 @@ If doNotAsk includes what_will_they_build, do not ask what they will build.`,
       gaps: agenda.gaps,
       nextQuestionHint: agenda.nextQuestionHint,
     },
+    quickReplies,
   };
   await session.save();
   logFounderAgent('bootstrap:done', { sessionId: String(session._id), gaps: agenda.gaps });
-  return { bootstrapped: true as const, opener, agenda };
+  return { bootstrapped: true as const, opener, agenda, quickReplies };
 }
 
 export async function getFounderAgentChatState(identity: FounderIdentity, params: { sessionId?: string | null; jobId?: string | null }) {
@@ -3254,8 +3397,14 @@ export async function getFounderAgentChatState(identity: FounderIdentity, params
     session?.jobId ? JobPosting.findById(session.jobId).lean() : Promise.resolve(null),
   ]);
 
+  let quickReplies: string[] = [];
   if (session && job) {
-    await ensureChatBootstrap(identity, session, job, company);
+    const bootstrap = await ensureChatBootstrap(identity, session, job, company);
+    if (bootstrap.bootstrapped && Array.isArray((bootstrap as any).quickReplies)) {
+      quickReplies = (bootstrap as any).quickReplies;
+    } else if (Array.isArray(session.metadata?.quickReplies)) {
+      quickReplies = session.metadata.quickReplies.map(String);
+    }
   }
 
   const messages = session
@@ -3265,11 +3414,16 @@ export async function getFounderAgentChatState(identity: FounderIdentity, params
         .lean()
     : [];
 
+  // Clear one-shot quick replies after the founder has replied at least once.
+  const founderReplies = messages.filter((m: any) => m.role === 'founder').length;
+  if (founderReplies > 0) quickReplies = [];
+
   return {
     session: serializeSession(session),
     company: serializeCompany(company),
     job: serializeJob(job),
     history: messages.map(serializeMessage),
+    quickReplies,
   };
 }
 

@@ -16,3 +16,8 @@ export function isBuilderImessageEnabled(runtime?: RuntimeEnv) {
     false
   );
 }
+
+/** Public search-before-signup. Disable with DEVLABS_GUEST_SEARCH_ENABLED=false. */
+export function isGuestSearchEnabled(runtime?: RuntimeEnv) {
+  return envBoolean(readEnv('DEVLABS_GUEST_SEARCH_ENABLED', runtime), true);
+}

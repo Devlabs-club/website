@@ -17,17 +17,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const name = str(body.name);
   if (!name) return errorJson('Enter your company name to continue.', 400);
 
+  const requireFullCompany = body.requireFullCompany === true;
   const websiteRaw = str(body.website);
-  if (!websiteRaw) return errorJson('Enter your company website (e.g. www.yourcompany.com).', 400);
-  let website: string;
-  try {
-    website = new URL(/^https?:\/\//i.test(websiteRaw) ? websiteRaw : `https://${websiteRaw}`).toString();
-  } catch {
-    return errorJson('Enter a valid company website (e.g. www.yourcompany.com).', 400);
+  let website: string | null = null;
+  if (websiteRaw) {
+    try {
+      website = new URL(/^https?:\/\//i.test(websiteRaw) ? websiteRaw : `https://${websiteRaw}`).toString();
+    } catch {
+      return errorJson('Enter a valid company website (e.g. www.yourcompany.com).', 400);
+    }
+  } else if (requireFullCompany) {
+    return errorJson('Enter your company website (e.g. www.yourcompany.com).', 400);
   }
 
-  if (!str(body.location)) return errorJson('Enter your company location to continue.', 400);
-  if (!str(body.description)) return errorJson('Add a short about section for your company.', 400);
+  if (requireFullCompany && !str(body.location)) {
+    return errorJson('Enter your company location to continue.', 400);
+  }
+  if (requireFullCompany && !str(body.description)) {
+    return errorJson('Add a short about section for your company.', 400);
+  }
 
   await connectAdminDB();
 
@@ -38,18 +46,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
         founderId: identity.founderId,
         founderEmail: identity.email,
         name,
-        website,
-        location: str(body.location),
-        description: str(body.description),
+        ...(website ? { website } : {}),
+        ...(str(body.location) ? { location: str(body.location) } : {}),
+        ...(str(body.description) ? { description: str(body.description) } : {}),
         ...(str(body.logoUrl) ? { metadata: { logoUrl: str(body.logoUrl) } } : {}),
       },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
-  await updateUserAccount(identity.founderId, { onboardingStatus: 'context' });
+  await updateUserAccount(identity.founderId, { onboardingStatus: 'complete' });
 
-  // The intro now renders as an overlay on the home screen instead of a separate page.
+  // Progressive onboarding: company details can be collected at intro time.
   return okJson({ next: '/founder/home' });
 };
 

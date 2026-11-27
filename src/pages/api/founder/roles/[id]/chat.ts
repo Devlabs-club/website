@@ -19,6 +19,7 @@ export const GET: APIRoute = async ({ request, locals, params }) => {
       session: state.session,
       job: state.job,
       history: state.history,
+      quickReplies: state.quickReplies || [],
     });
   } catch (error) {
     console.error('[founder/roles/chat:GET] failed', error);

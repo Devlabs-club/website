@@ -157,6 +157,18 @@ export async function getOrCreateFounderBillingAccount(identity: FounderBillingI
 }
 
 export async function getFounderEntitlements(identity: FounderBillingIdentity) {
+  // Guest hire previews get full card visibility without creating a billing account.
+  if (/@guest\.devlabs\.local$/i.test(identity.email)) {
+    const entitlements: FounderEntitlements = {
+      ...PLAN_ENTITLEMENTS.free,
+      visibilityMode: 'full',
+      traceAccess: 'full',
+      introAccess: 'enabled',
+      profileLimitPerRole: 8,
+    };
+    return { account: null as any, entitlements };
+  }
+
   const account = await getOrCreateFounderBillingAccount(identity);
   const entitlements = entitlementsForAccount(account);
   const nextSnapshot = entitlementSnapshot(entitlements);

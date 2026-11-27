@@ -30,6 +30,9 @@ import { toFounderFacingWhyHire } from "@/lib/talent/founderFacingWhyHire";
 import { resolveCompanyLogoUrl } from "@/lib/talent/companyLogo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { githubProfileHref, hrefForProfileField, sanitizeBuilderProfileLinks, websiteHref } from "@/lib/talent/externalProfileHref";
+import { founderAuthSignupHref } from "@/lib/productCta";
+
+const GUEST_HIRE_COOKIE = "devlabs_guest_hire";
 
 type Job = {
   id: string;
@@ -396,8 +399,12 @@ const FullPageWorkspaceShimmer: React.FC = () => (
   </div>
 );
 
-const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => {
+const FounderRoleWorkspaceInner: React.FC<{ roleId: string; guestToken?: string | null }> = ({
+  roleId,
+  guestToken = null,
+}) => {
   const { user, logout } = useAuth();
+  const isGuest = Boolean(guestToken);
   const [job, setJob] = useState<Job | null>(null);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [chat, setChat] = useState<Array<{ role: "founder" | "assistant"; content: string }>>([]);
@@ -411,9 +418,13 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
   const [saving, setSaving] = useState(false);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
+  const [signupOpen, setSignupOpen] = useState(false);
   const [rightPane, setRightPane] = useState<"editor" | Bucket | "chat">(() => {
     if (typeof window === "undefined") return "editor";
-    return new URLSearchParams(window.location.search).get("pane") === "chat" ? "chat" : "editor";
+    const pane = new URLSearchParams(window.location.search).get("pane");
+    if (pane === "chat") return "chat";
+    if (pane === "recommended") return "recommended";
+    return "editor";
   });
   const [previousPane, setPreviousPane] = useState<"editor" | Bucket>("editor");
   const [profile, setProfile] = useState<BuilderProfile | null>(null);
@@ -424,6 +435,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
   const [traceReport, setTraceReport] = useState<AgentWrappedReport | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
   const [pendingAgentFollowup, setPendingAgentFollowup] = useState("");
+  const [quickReplies, setQuickReplies] = useState<string[]>([]);
   const [inviteBusy, setInviteBusy] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -434,13 +446,49 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
   const [schedulingLinkModalOpen, setSchedulingLinkModalOpen] = useState(false);
   const [openSections, setOpenSections] = useState({ basics: true, description: true, skills: true });
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const provisionalSearchStartedRef = useRef(false);
+
+  const signupHref = useMemo(
+    () => founderAuthSignupHref(`/founder/home?guestHire=${guestToken || ""}`),
+    [guestToken]
+  );
+
+  const guestHeaders = useMemo((): HeadersInit => {
+    if (!guestToken) return {};
+    return { "x-guest-hire-token": guestToken };
+  }, [guestToken]);
+
+  const requireAccount = () => {
+    if (!isGuest) return false;
+    setSignupOpen(true);
+    return true;
+  };
+
+  useEffect(() => {
+    if (!guestToken || typeof document === "undefined") return;
+    document.cookie = `${GUEST_HIRE_COOKIE}=${guestToken}; Path=/; Max-Age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+  }, [guestToken]);
 
   const toggleSection = (key: keyof typeof openSections) =>
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
 
+  const rememberChatPane = (enabled: boolean) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (enabled) url.searchParams.set("pane", "chat");
+    else url.searchParams.delete("pane");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+
   const goToChat = () => {
     setPreviousPane((prev) => (rightPane === "chat" ? prev : rightPane));
     setRightPane("chat");
+    rememberChatPane(true);
+  };
+
+  const leaveChat = () => {
+    rememberChatPane(false);
+    setRightPane(previousPane);
   };
 
   const revealRecommendations = () => {
@@ -459,7 +507,10 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     (async () => {
       try {
         // Phase 1: paint the role shell immediately (no recommendations).
-        const liteRes = await fetch(`/api/founder/roles/${roleId}?lite=1`, { credentials: "include" });
+        const liteRes = await fetch(`/api/founder/roles/${roleId}?lite=1`, {
+          credentials: "include",
+          headers: guestHeaders,
+        });
         const liteData = await liteRes.json().catch(() => null);
         if (cancelled) return;
         if (liteData?.success) {
@@ -476,8 +527,8 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
         setRecommendationsLoading(true);
         setChatLoading(true);
         const [roleRes, chatRes] = await Promise.all([
-          fetch(`/api/founder/roles/${roleId}`, { credentials: "include" }),
-          fetch(`/api/founder/roles/${roleId}/chat`, { credentials: "include" }),
+          fetch(`/api/founder/roles/${roleId}`, { credentials: "include", headers: guestHeaders }),
+          fetch(`/api/founder/roles/${roleId}/chat`, { credentials: "include", headers: guestHeaders }),
         ]);
         if (cancelled) return;
 
@@ -487,11 +538,13 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
           const recs = data.recommendations || [];
           setRecommendations(recs);
           const startPane = new URLSearchParams(window.location.search).get("pane");
-          if (startPane === "chat") {
-            setRightPane("chat");
-          } else if (recs.length > 0) {
-            setRightPane("recommended");
-          }
+          // Don't kick the founder out of the conversation if they opened it
+          // while recommendations were still loading.
+          setRightPane((current) => {
+            if (current === "chat" || startPane === "chat") return "chat";
+            if (startPane === "recommended" || recs.length > 0) return "recommended";
+            return current;
+          });
         }
         if (!cancelled) setRecommendationsLoading(false);
 
@@ -502,6 +555,9 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
             .filter((m: any) => (m.role === "founder" || m.role === "assistant") && m.content)
             .map((m: any) => ({ role: m.role as "founder" | "assistant", content: String(m.content) }));
           setChat(history);
+          if (Array.isArray(chatData.quickReplies)) {
+            setQuickReplies(chatData.quickReplies.map(String).filter(Boolean));
+          }
         }
         if (!cancelled) setChatLoading(false);
       } catch {
@@ -517,7 +573,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     return () => {
       cancelled = true;
     };
-  }, [roleId]);
+  }, [roleId, guestHeaders]);
 
   const form = useMemo(() => {
     if (!job) return null;
@@ -528,8 +584,8 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
       niceToHaveSkills: toCsv(job.niceToHaveSkills),
       responsibilities: toCsv(job.responsibilities),
       salary: job.salary || "",
-      equity: job.equity || "No",
-      visa: job.visa || "Yes",
+      equity: job.equity || "",
+      visa: job.visa || "",
       workMode: job.workMode || "",
       location: job.location || "",
       jobType: job.jobType || "",
@@ -559,7 +615,10 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
   const loadRecommendations = async () => {
     setSearching(true);
     try {
-      const res = await fetch(`/api/founder/roles/${roleId}`, { credentials: "include" });
+      const res = await fetch(`/api/founder/roles/${roleId}`, {
+        credentials: "include",
+        headers: guestHeaders,
+      });
       const data = await res.json();
       if (data.success) {
         if (data.job) setJob(data.job);
@@ -573,6 +632,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
   };
 
   const saveJob = async () => {
+    if (requireAccount()) return;
     setSaving(true);
     setError("");
     try {
@@ -585,7 +645,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
       };
       const res = await fetch(`/api/founder/roles/${roleId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...guestHeaders },
         credentials: "include",
         body: JSON.stringify(payload),
       });
@@ -599,13 +659,16 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     }
   };
 
-  const sendChat = async () => {
-    if (!message.trim() || chatSending) return;
-    const nextMessage = message.trim();
+  const sendChatMessage = async (rawMessage: string) => {
+    if (!rawMessage.trim() || chatSending) return;
+    // First search is free for guests; any follow-up prompt requires signup.
+    if (requireAccount()) return;
+    const nextMessage = rawMessage.trim();
     const outboundMessage = pendingAgentFollowup
       ? `The assistant just asked: "${pendingAgentFollowup}" The founder replied: "${nextMessage}"`
       : nextMessage;
     setMessage("");
+    setQuickReplies([]);
     const steps = inferChatThinkingSteps(nextMessage);
     setThinkingSteps(steps);
     setChatSending(true);
@@ -626,7 +689,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     try {
       const res = await fetch(`/api/founder/roles/${roleId}/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...guestHeaders },
         credentials: "include",
         body: JSON.stringify({ message: outboundMessage, sessionId }),
       });
@@ -655,8 +718,15 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     }
   };
 
-  const runSearch = async () => {
-    await saveJob();
+  const sendChat = async () => {
+    await sendChatMessage(message);
+  };
+
+  const runSearch = async (opts?: { trigger?: string; skipSave?: boolean }) => {
+    if (!opts?.skipSave) {
+      if (requireAccount()) return;
+      await saveJob();
+    }
     setSearching(true);
     setThinkingSteps([
       "Reading the role brief…",
@@ -666,27 +736,32 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
       "Preparing your shortlist…",
     ]);
     setError("");
-    // Show the recommendations pane with LoadingState while discovery runs.
-    setRightPane("recommended");
+    // Keep the chat split view (with shimmer) when already in conversation mode.
+    setRightPane((current) => (current === "chat" ? "chat" : "recommended"));
     try {
       const res = await fetch(`/api/founder/roles/${roleId}/search`, {
         method: "POST",
+        headers: { "Content-Type": "application/json", ...guestHeaders },
         credentials: "include",
+        body: JSON.stringify({ trigger: opts?.trigger || "manual" }),
       });
       const data = await res.json();
       if (data.success) {
         if (data.job) setJob(data.job);
         if (data.needsFollowup) {
-          const followup = data.message || "I need one more detail before I search.";
+          const followup = data.message || "I need one more detail before I can search.";
           setPendingAgentFollowup(followup);
           setChat((prev) => [...prev, { role: "assistant", content: followup }]);
-          goToChat();
+          // Keep results pane visible for provisional flow; chat stays available.
+          setError(followup);
           return;
         }
         setRecommendations(data.recommendations || []);
+        if ((data.recommendations || []).length === 0) {
+          setError("");
+        }
         revealRecommendations();
-      }
-      else setError(data.error || "Could not search builders.");
+      } else setError(data.error || "Could not search builders.");
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -694,8 +769,23 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     }
   };
 
+  // Auto-start provisional search once role data is loaded and shortlist is empty.
+  useEffect(() => {
+    if (loading || recommendationsLoading || searching) return;
+    if (provisionalSearchStartedRef.current) return;
+    if (!job) return;
+    if (recommendations.length > 0) return;
+    const skills = Array.isArray(job.skillsNeeded) ? job.skillsNeeded.filter(Boolean) : [];
+    const title = String(job.title || job.roleTitle || "").trim();
+    if (!title || title === "New role" || skills.length < 2) return;
+    provisionalSearchStartedRef.current = true;
+    void runSearch({ trigger: "provisional_auto", skipSave: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, recommendationsLoading, job, recommendations.length, searching]);
+
   /** Open a builder's full profile in a dialog over the current tab. */
   const openProfile = async (rec: Recommendation) => {
+    if (requireAccount()) return;
     setProfileOpen(true);
     setProfileRec(rec);
     setProfile(null);
@@ -760,9 +850,10 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
 
   /** Shared caller for every pipeline action (trial, hire, schedule, reject) — all live behind this one action endpoint. */
   const callAgentAction = async (action: string, payload: Record<string, unknown>) => {
+    if (requireAccount()) return { res: new Response(null, { status: 401 }), data: { success: false } };
     const res = await fetch("/api/agent/actions", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...guestHeaders },
       credentials: "include",
       body: JSON.stringify({ action, payload }),
     });
@@ -771,6 +862,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
   };
 
   const rejectCandidate = async (builderId: string) => {
+    if (requireAccount()) return;
     setActionBusy(builderId);
     const { data } = await callAgentAction("reject_builder", { opportunityId: roleId, builderId });
     if (data.success) {
@@ -783,6 +875,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
 
   const invite = async (builderId: string) => {
     if (inviteBusy) return;
+    if (requireAccount()) return;
     setInviteBusy(builderId);
     setError("");
     if (!(await hasLifecycleAccess())) {
@@ -817,7 +910,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
       );
     } else if (res.status === 402 && data.upgradeTarget) {
       setUpgradeModal({ open: true, upgradeTarget: data.upgradeTarget, reason: data.error });
-    } else if (data.code === "SCHEDULING_LINK_REQUIRED") {
+    } else if (data.code === "SCHEDULING_LINK_REQUIRED" || data.code === "COMPANY_REQUIRED") {
       setSchedulingLinkModalOpen(true);
     } else {
       setError(data.error || "Could not invite this builder.");
@@ -1215,9 +1308,9 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
         className="w-full max-w-sm rounded-[28px] border border-[#ece7e1] bg-white p-6 shadow-[0_1px_3px_rgba(16,24,40,0.05),0_24px_70px_rgba(16,24,40,0.15)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="text-sm font-semibold text-black">Add your scheduling link</p>
+        <p className="text-sm font-semibold text-black">Complete your company details</p>
         <p className="mt-2 text-sm text-black/55">
-          Add a Cal.com or Calendly link before inviting builders. It gets included in the intro email so they can book an interview.
+          Before requesting an intro, add your company name and a Cal.com or Calendly link so builders can book with you.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -1231,7 +1324,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
             href="/founder/settings"
             className="inline-flex h-9 items-center rounded-xl bg-[#ec9149] px-3 text-sm font-semibold text-white hover:bg-[#dd7f36]"
           >
-            Add link in Settings
+            Add in Settings
           </a>
         </div>
       </div>
@@ -1431,6 +1524,30 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
     </div>
   ) : null;
 
+  const signupModal = signupOpen ? (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md rounded-[28px] border border-[#ece7e1] bg-white p-6 shadow-xl">
+        <h2 className="text-lg font-bold text-black">Save your candidate shortlist</h2>
+        <p className="mt-2 text-sm text-black/55">
+          Create a free account to keep refining this search, save builders, and request intros.
+        </p>
+        <p className="mt-3 text-xs text-black/45">Your current search will be saved automatically.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setSignupOpen(false)}
+            className="rounded-xl border border-[#ece7e1] px-3 py-2 text-sm font-medium"
+          >
+            Keep exploring
+          </button>
+          <a href={signupHref} className="rounded-xl bg-[#ec9149] px-3 py-2 text-sm font-semibold text-white">
+            Create free account
+          </a>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   if (job && rightPane === "chat") {
     const rightPaneSearching = searching;
     const rightPaneUpdating = searching && buckets.recommended.length > 0;
@@ -1439,22 +1556,32 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
         <div className="flex h-16 items-center justify-between border-b border-[#ece7e1] px-6 sm:px-8">
           <button
             type="button"
-            onClick={() => setRightPane(previousPane)}
+            onClick={() => (isGuest ? (window.location.href = "/") : leaveChat())}
             className="inline-flex items-center gap-2 text-sm font-semibold text-black/70 transition hover:text-black"
           >
             <ArrowLeft className="h-4 w-4" /> Back
           </button>
-          <p className="text-sm font-semibold text-black">{roleLabel} · Agent Conversation</p>
-          <a href="/founder/home" className="text-sm font-semibold text-black/55 hover:text-black">
-            Home
-          </a>
+          <p className="text-sm font-semibold text-black">Agent Conversation</p>
+          {isGuest ? (
+            <button
+              type="button"
+              onClick={() => setSignupOpen(true)}
+              className="rounded-full bg-[#ec9149] px-4 py-2 text-xs font-bold text-white hover:bg-[#dd7f36]"
+            >
+              Save & continue
+            </button>
+          ) : (
+            <a href="/founder/home" className="text-sm font-semibold text-black/55 hover:text-black">
+              Home
+            </a>
+          )}
         </div>
 
         <main className="relative z-10 mx-auto w-full max-w-[1500px] px-4 py-4 sm:px-6 lg:px-8">
           <div className="grid min-h-0 gap-5 lg:h-[calc(100vh-6rem)] lg:grid-cols-2">
             <AgentChatPanel
               className="min-h-[520px] lg:min-h-0"
-              title="Agent Conversation"
+              title={roleLabel}
               subtitle="Revise this role or manage the pipeline in plain language."
               messages={chat}
               loading={chatLoading}
@@ -1463,6 +1590,8 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
               value={message}
               onChange={setMessage}
               onSend={() => void sendChat()}
+              quickReplies={quickReplies}
+              onQuickReply={(reply) => void sendChatMessage(reply)}
               placeholder="Suggest changes…"
               endRef={chatEndRef}
               loadingFallback={
@@ -1509,8 +1638,18 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
                 ) : rightPaneSearching && buckets.recommended.length === 0 ? (
                   <RecommendationsLoadingList showLabel={false} count={3} />
                 ) : buckets.recommended.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#e3ddd4] p-8 text-center text-sm text-black/45">
-                    No new recommendations right now.
+                  <div className="rounded-2xl border border-dashed border-[#e3ddd4] p-8 text-center">
+                    <p className="text-sm text-black/45">
+                      {error || "No builders matched yet. Try broadening skills, budget, or seniority."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void runSearch({ trigger: "retry" })}
+                      disabled={searching}
+                      className="mt-4 inline-flex h-9 items-center rounded-xl bg-[#ec9149] px-4 text-sm font-semibold text-white hover:bg-[#dd7f36] disabled:opacity-50"
+                    >
+                      Retry search
+                    </button>
                   </div>
                 ) : (
                   buckets.recommended.map((rec) => (
@@ -1534,13 +1673,16 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
         {traceDialog}
         {upgradeModalEl}
         {schedulingLinkModal}
+        {signupModal}
       </div>
     );
   }
 
   return (
     <div className="flex min-h-screen bg-white">
-      <FounderRail onLogout={() => void logout()} initial={(user?.name || "F").slice(0, 1).toUpperCase()} />
+      {!isGuest ? (
+        <FounderRail onLogout={() => void logout()} initial={(user?.name || "F").slice(0, 1).toUpperCase()} />
+      ) : null}
 
       <main className="relative min-w-0 flex-1 overflow-hidden">
         <header className="relative z-10 flex h-16 items-center border-b border-[#ece7e1] px-6 sm:px-8">
@@ -1638,8 +1780,18 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
                       <Field label="Work mode" value={draft.workMode || ""} onChange={(v) => updateDraft("workMode", v)} />
                       <Field label="Location" value={draft.location || ""} onChange={(v) => updateDraft("location", v)} />
                       <Field label="Salary" value={draft.salary || ""} onChange={(v) => updateDraft("salary", v)} />
-                      <Field label="Equity" value={draft.equity || ""} onChange={(v) => updateDraft("equity", v)} />
-                      <Field label="Visa sponsorship" value={draft.visa || "Yes"} onChange={(v) => updateDraft("visa", v)} />
+                      <Field
+                        label="Equity"
+                        value={draft.equity || ""}
+                        onChange={(v) => updateDraft("equity", v)}
+                        placeholder="Not confirmed"
+                      />
+                      <Field
+                        label="Visa sponsorship"
+                        value={draft.visa || ""}
+                        onChange={(v) => updateDraft("visa", v)}
+                        placeholder="Not confirmed"
+                      />
                       <Field label="Openings" value={draft.openings || "1"} onChange={(v) => updateDraft("openings", v)} />
                     </div>
                   </SectionCard>
@@ -1711,8 +1863,18 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
                 ) : recommendationsLoading && buckets.recommended.length === 0 ? (
                   <RecommendationsLoadingList label="Loading recommendations…" count={4} />
                 ) : buckets.recommended.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#e3ddd4] p-8 text-center text-sm text-black/45">
-                    No new recommendations right now.
+                  <div className="rounded-2xl border border-dashed border-[#e3ddd4] p-8 text-center">
+                    <p className="text-sm text-black/55">
+                      {error || "No builders matched yet. Try broadening skills, budget, or seniority."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void runSearch({ trigger: "retry" })}
+                      disabled={searching}
+                      className="mt-4 inline-flex h-9 items-center rounded-xl bg-[#ec9149] px-4 text-sm font-semibold text-white hover:bg-[#dd7f36] disabled:opacity-50"
+                    >
+                      Retry search
+                    </button>
                   </div>
                 ) : (
                   buckets.recommended.map((rec) => (
@@ -1859,6 +2021,7 @@ const FounderRoleWorkspaceInner: React.FC<{ roleId: string }> = ({ roleId }) => 
       {upgradeModalEl}
       {schedulingLinkModal}
       {pipelineDialog}
+      {signupModal}
     </div>
   );
 };
@@ -2212,25 +2375,33 @@ const SectionCard: React.FC<{ number: number; title: string; open: boolean; onTo
   </div>
 );
 
-export const FounderRoleWorkspacePage: React.FC<{ roleId: string }> = ({ roleId }) => (
+export const FounderRoleWorkspacePage: React.FC<{ roleId: string; guestToken?: string | null }> = ({
+  roleId,
+  guestToken = null,
+}) => (
   <AuthProvider>
-    <FounderRoleAuthGate>
-      <FounderRoleWorkspaceInner roleId={roleId} />
+    <FounderRoleAuthGate guestToken={guestToken}>
+      <FounderRoleWorkspaceInner roleId={roleId} guestToken={guestToken} />
     </FounderRoleAuthGate>
   </AuthProvider>
 );
 
-const FounderRoleAuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const FounderRoleAuthGate: React.FC<{ children: React.ReactNode; guestToken?: string | null }> = ({
+  children,
+  guestToken = null,
+}) => {
   const { user, loading } = useAuth();
 
   useEffect(() => {
+    if (guestToken) return;
     if (loading) return;
     if (!user) {
       const redirect = `${window.location.pathname}${window.location.search}`;
       window.location.href = `/auth/login?redirect=${encodeURIComponent(redirect)}`;
     }
-  }, [loading, user]);
+  }, [loading, user, guestToken]);
 
+  if (guestToken) return <>{children}</>;
   if (loading) {
     return <FullPageWorkspaceShimmer />;
   }

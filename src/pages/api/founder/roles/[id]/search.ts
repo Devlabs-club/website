@@ -21,10 +21,14 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
 
   await connectAdminDB();
 
+  const body = await request.json().catch(() => ({} as Record<string, unknown>));
+  const trigger =
+    typeof body?.trigger === 'string' && body.trigger.trim() ? body.trigger.trim() : 'manual';
+
   // Reuse the founder agent's search/persist pipeline (semantic + vector + rerank).
   const result = (await handleJobAction(identity, {
     action: 'rerun_job_search',
-    payload: { jobId: id, searchMode: 'balanced' },
+    payload: { jobId: id, searchMode: 'balanced', trigger },
   })) as any;
   if (result?.needsFollowup) {
     return okJson({
@@ -36,6 +40,21 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   }
 
   const job = await JobPosting.findOne({ _id: id, founderEmail: identity.email });
+  // Guest hire previews should show full builder cards, not teaser/locked modes.
+  if (job && /@guest\.devlabs\.local$/i.test(identity.email)) {
+    await Shortlist.findOneAndUpdate(
+      { opportunityId: id },
+      {
+        $set: {
+          unlocked: true,
+          visibilityMode: 'full',
+          traceAccess: 'full',
+          introAccess: 'enabled',
+          profileLimitApplied: job.profileLimitApplied ?? 8,
+        },
+      }
+    );
+  }
   let shortlist = await Shortlist.findOne({ opportunityId: id }).lean();
   const { entitlements } = await getFounderEntitlements(identity);
   if (shortlist && job) {

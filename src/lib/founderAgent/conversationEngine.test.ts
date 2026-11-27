@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
   buildConversationAgenda,
+  buildFallbackOpener,
   hasRealDescription,
   isVagueProductOwnership,
 } from './conversationEngine';
+import { canStartProvisionalSearch, isJobBriefThin } from './searchGates';
 
 describe('isVagueProductOwnership', () => {
   test('treats "work fully on the product" as vague', () => {
@@ -43,7 +45,7 @@ describe('hasRealDescription', () => {
 });
 
 describe('buildConversationAgenda', () => {
-  test('keeps asking about the product after a vague ownership answer', () => {
+  test('keeps description as an optional gap after vague ownership, but allows searching', () => {
     const agenda = buildConversationAgenda({
       company: { name: 'My company' },
       job: {
@@ -57,9 +59,9 @@ describe('buildConversationAgenda', () => {
     });
 
     expect(agenda.gaps[0]).toBe('description');
-    expect(agenda.phase).toBe('gathering');
-    expect(agenda.nextQuestionHint).toMatch(/do not know the product/i);
-    expect(agenda.nextQuestionHint).toMatch(/do NOT search/i);
+    expect(agenda.phase).toBe('searching');
+    expect(agenda.nextQuestionHint).toMatch(/search_talent|optional refinement/i);
+    expect(agenda.nextQuestionHint).not.toMatch(/do NOT search/i);
   });
 
   test('does not ask what they will build when enrichment already knows the product', () => {
@@ -78,5 +80,60 @@ describe('buildConversationAgenda', () => {
 
     expect(agenda.gaps.includes('description')).toBe(false);
     expect(agenda.doNotAsk).toContain('what_will_they_build');
+  });
+
+  test('bootstrap with title + skills is search-first', () => {
+    const agenda = buildConversationAgenda({
+      company: { name: 'Acme' },
+      job: {
+        title: 'Full-stack Developer',
+        skillsNeeded: ['Java', 'Spring Boot'],
+        salary: '$70k-$100k',
+      },
+      historyLength: 0,
+    });
+
+    expect(agenda.phase).toBe('bootstrap');
+    expect(agenda.nextQuestionHint).toMatch(/show matches first/i);
+    expect(agenda.nextQuestionHint).toMatch(/Do not ask for company product before search/i);
+    const opener = buildFallbackOpener(agenda);
+    expect(opener).toMatch(/I'm finding Full-stack Developer builders/i);
+    expect(opener).toMatch(/Java|Spring Boot/i);
+    expect(opener).not.toMatch(/I need that before I can find/i);
+  });
+});
+
+describe('searchGates', () => {
+  test('allows provisional search with title + skills and no product/prefs/visa', () => {
+    const job = {
+      title: 'Full-stack Developer',
+      skillsNeeded: ['Java', 'Spring Boot'],
+      salary: '$70k-$100k',
+      equity: null,
+      visa: null,
+      equityConfirmed: false,
+      visaConfirmed: false,
+    };
+    expect(canStartProvisionalSearch(job)).toBe(true);
+    expect(isJobBriefThin(job, null)).toBe(false);
+  });
+
+  test('blocks provisional search without enough skills', () => {
+    expect(
+      canStartProvisionalSearch({
+        title: 'Engineer',
+        skillsNeeded: ['Java'],
+      })
+    ).toBe(false);
+    expect(isJobBriefThin({ title: 'Engineer', skillsNeeded: ['Java'] }, null)).toBe(true);
+  });
+
+  test('blocks provisional search without a real title', () => {
+    expect(
+      canStartProvisionalSearch({
+        title: 'New role',
+        skillsNeeded: ['Java', 'Spring'],
+      })
+    ).toBe(false);
   });
 });

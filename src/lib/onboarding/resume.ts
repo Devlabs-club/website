@@ -9,12 +9,15 @@
 
 export type ResumeAccountType = 'founder' | 'builder' | null | undefined;
 
-/** onboardingStatus -> onboarding page, in flow order. */
+/**
+ * P2: enrichment steps are optional. Resume unfinished founders on home so they can
+ * search first; LinkedIn/company/scheduling collect at intro time instead.
+ */
 const FOUNDER_STEP_ROUTES: Record<string, string> = {
-  linkedin: '/founder/onboarding/linkedin',
-  profile: '/founder/onboarding/linkedin?step=profile',
-  company: '/founder/onboarding/linkedin?step=experiences',
-  context: '/founder/onboarding/context',
+  linkedin: '/founder/home',
+  profile: '/founder/home',
+  company: '/founder/home',
+  context: '/founder/home',
   complete: '/founder/home',
 };
 
