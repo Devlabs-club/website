@@ -41,7 +41,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (job.founderEmail === identity.email) {
     return okJson({
       jobId,
-      next: `/founder/roles/${jobId}?pane=chat`,
+      next: `/founder/home?chat=${jobId}`,
       searchRestored: true,
     });
   }
@@ -82,7 +82,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   return okJson({
     jobId,
-    next: `/founder/roles/${jobId}?pane=chat`,
+    next: `/founder/home?chat=${jobId}`,
     searchRestored: true,
   });
 };

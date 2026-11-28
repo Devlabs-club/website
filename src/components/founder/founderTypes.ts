@@ -90,6 +90,12 @@ export type FullCandidate = {
     isCurrent?: boolean;
     sourceId?: string;
   }>;
+  education?: Array<{
+    school: string;
+    degree?: string | null;
+    field?: string | null;
+    schoolLogoUrl?: string | null;
+  }>;
   founderClarityLabel: string | null;
   proofStrengthLabel: string;
   builderVerificationLabel: string;

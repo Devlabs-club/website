@@ -71,6 +71,7 @@ async function loadRecommendations(
 
   const cacheKey = [
     'role-recs',
+    'v2-edu',
     opportunityId,
     String((shortlist as any)?.updatedAt || (shortlist as any)?.candidates?.length || 0),
     entitlements.visibilityMode,
@@ -143,6 +144,10 @@ export const PUT: APIRoute = async ({ request, locals, params }) => {
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const set: Record<string, unknown> = {};
+  const status = str(body.status);
+  if (status === 'closed' || status === 'draft' || status === 'preview' || status === 'matching' || status === 'shortlisted') {
+    set.status = status;
+  }
   const title = str(body.title) || str(body.roleTitle);
   if (title) {
     set.title = title;

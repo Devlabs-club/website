@@ -14,6 +14,7 @@ import { buildRoleFitTrace, buildTraceFreshness, type RoleFitTracePayload } from
 import { normalizeFounderFacingExperiences } from '@/lib/talent/experienceNormalize';
 import { resolveBuilderBaseLocation } from '@/lib/talent/builderLocation';
 import { sanitizeStoredBuilderLinksForDisplay } from '@/lib/talent/linkReachability';
+import { resolveTrustedCompanyLogoUrl } from '@/lib/talent/companyLogo';
 
 export type AgentTraceTeaserPayload = {
   locked: boolean;
@@ -1058,6 +1059,21 @@ export async function buildFullCandidateCard(params: {
     },
     workTypes: Array.isArray(builder.preferredWorkType) ? builder.preferredWorkType : [],
     experiences: normalizeFounderFacingExperiences(builder.experiences, 8),
+    education: (Array.isArray(builder.education) ? builder.education : [])
+      .map((entry: any) => {
+        const school = typeof entry?.school === 'string' ? entry.school.trim() : '';
+        if (!school) return null;
+        const degree = typeof entry?.degree === 'string' && entry.degree.trim() ? entry.degree.trim() : null;
+        const field = typeof entry?.field === 'string' && entry.field.trim() ? entry.field.trim() : null;
+        return {
+          school,
+          degree,
+          field,
+          schoolLogoUrl: resolveTrustedCompanyLogoUrl(school),
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 3),
     topSkills: domainSkillsMatched.length
       ? domainSkillsMatched
       : shortlistCandidate?.topSkills?.length

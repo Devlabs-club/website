@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (guest.claimedJobId) {
     return okJson({
       jobId: String(guest.claimedJobId),
-      next: `/founder/roles/${String(guest.claimedJobId)}?pane=recommended`,
+      next: `/founder/home?chat=${String(guest.claimedJobId)}`,
       searchRestored: true,
     });
   }
@@ -150,7 +150,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   return okJson({
     jobId: String(job._id),
-    next: `/founder/roles/${String(job._id)}?pane=recommended`,
+    next: `/founder/home?chat=${String(job._id)}`,
     searchRestored: true,
   });
 };

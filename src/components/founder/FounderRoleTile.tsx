@@ -78,7 +78,7 @@ export const FounderRoleTile: React.FC<{ role: FounderRoleTileData }> = ({ role 
 
   return (
     <a
-      href={`/founder/roles/${role.id}`}
+      href={`/founder/home?chat=${role.id}`}
       className="group flex items-center gap-4 rounded-2xl border border-[#ece7e1] bg-white px-5 py-4 transition hover:border-[#ec9149]/40 hover:bg-[#fffaf6] sm:px-6 sm:py-5"
     >
       <div className="min-w-0 flex-1">

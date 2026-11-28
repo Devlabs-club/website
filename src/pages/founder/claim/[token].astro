@@ -47,7 +47,7 @@ try {
   } else if (claim.status === 'consumed') {
     // Already claimed — send them to the role without re-firing ops alerts.
     const oppIds = (claim.opportunityIds || []).map((id: any) => id);
-    const destination = oppIds.length === 1 ? `/founder/roles/${oppIds[0]}` : '/founder/home';
+    const destination = oppIds.length === 1 ? `/founder/home?chat=${oppIds[0]}` : '/founder/home';
     return Astro.redirect(destination);
   } else {
     const email = String(payload.email || '').toLowerCase().trim();
@@ -128,7 +128,7 @@ try {
       title: `New founder signed up ${opsPersonFrom(claimant?.name, email)}`,
     });
 
-    const destination = oppIds.length === 1 ? `/founder/roles/${oppIds[0]}` : '/founder/home';
+    const destination = oppIds.length === 1 ? `/founder/home?chat=${oppIds[0]}` : '/founder/home';
     return Astro.redirect(destination);
   }
 } catch (err) {

@@ -6,6 +6,12 @@ import FounderRoleWorkspacePage from "../../../components/founder/FounderRoleWor
 const roleId = Astro.params.roleId || "";
 const guestToken = Astro.url.searchParams.get("guest") || "";
 const guestHireToken = guestToken.startsWith("gh_") ? guestToken : null;
+
+// V2: authenticated founders live in the chat-first home. Guest hire previews
+// still use the legacy workspace until claim.
+if (!guestHireToken && roleId) {
+  return Astro.redirect(`/founder/home?chat=${encodeURIComponent(roleId)}`);
+}
 ---
 
 <AppLayout title="Role workspace · DevLabs">

@@ -16,7 +16,32 @@ const DOMAIN_OVERRIDES: Record<string, string> = {
   headstarterai: 'headstarter.co',
   arizonastateuniversity: 'asu.edu',
   asu: 'asu.edu',
+  edplus: 'asu.edu',
+  edplusatarizonastateuniversity: 'asu.edu',
+  iraafultonschoolsofengineeringatarizonastateuniversity: 'asu.edu',
   fultonschoolsofengineeringtutoringcentersasu: 'asu.edu',
+  universityofarizona: 'arizona.edu',
+  ellerschoolofmanagement: 'arizona.edu',
+  universityofarizonaellerschoolofmanagement: 'arizona.edu',
+  newyorkuniversity: 'nyu.edu',
+  newyorkuniversitypolytechnicschoolofengineering: 'nyu.edu',
+  stanforduniversity: 'stanford.edu',
+  massachusettsinstituteoftechnology: 'mit.edu',
+  mit: 'mit.edu',
+  carnegiemellonuniversity: 'cmu.edu',
+  carnegiemellon: 'cmu.edu',
+  indianinstituteoftechnologybombay: 'iitb.ac.in',
+  iitbombay: 'iitb.ac.in',
+  nationalinstituteoftechnologykarnataka: 'nitk.ac.in',
+  bankofamerica: 'bankofamerica.com',
+  tdsynnex: 'tdsynnex.com',
+  qualcomm: 'qualcomm.com',
+  deloitte: 'deloitte.com',
+  deloitteindiaofficesoftheus: 'deloitte.com',
+  ibm: 'ibm.com',
+  ibmgbs: 'ibm.com',
+  lucidmotors: 'lucidmotors.com',
+  mem0: 'mem0.ai',
   // LinkedIn vanity slugs that are not the public website domain.
   devlabs: 'devlabs.club',
   devlabsclub: 'devlabs.club',
@@ -93,4 +118,37 @@ export function resolveCompanyLogoUrl(
   if (!domain) return null;
 
   return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+}
+
+function isTrustedGoogleFavicon(url: string) {
+  const match = url.match(/[?&]domain=([^&]+)/i);
+  if (!match?.[1]) return false;
+  const domain = decodeURIComponent(match[1]).toLowerCase();
+  return Object.values(DOMAIN_OVERRIDES).includes(domain);
+}
+
+/**
+ * Prefer real stored logos, or favicons only for known company/school domains.
+ * Avoids Google's generic globe icon for unknown domains on polished UI surfaces.
+ */
+export function resolveTrustedCompanyLogoUrl(
+  company: string,
+  storedLogoUrl?: string | null,
+  companyLinkedInUrl?: string | null
+) {
+  if (typeof storedLogoUrl === 'string' && storedLogoUrl.trim() && !isUnreliableCompanyLogoUrl(storedLogoUrl)) {
+    const stored = storedLogoUrl.trim();
+    // Stored google favicons are only kept when the domain is a known brand/school.
+    if (/google\.com\/s2\/favicons/i.test(stored)) {
+      if (isTrustedGoogleFavicon(stored)) return stored;
+    } else {
+      return stored;
+    }
+  }
+
+  const key = compactCompanyKey(company);
+  const knownDomain = key ? DOMAIN_OVERRIDES[key] : null;
+  if (!knownDomain) return null;
+
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(knownDomain)}&sz=128`;
 }

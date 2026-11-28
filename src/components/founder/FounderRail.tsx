@@ -7,7 +7,7 @@ export const FounderRail: React.FC<{
   active?: "sourcing" | "conversations" | "settings";
 }> = ({ onLogout, initial, active = "sourcing" }) => {
   return (
-    <aside className="flex min-h-screen w-20 shrink-0 flex-col items-center border-r border-[#ece7e1] bg-white py-6">
+    <aside className="flex w-20 shrink-0 flex-col items-center self-stretch border-r border-[#ece7e1] bg-white py-6">
       <a href="/founder/home" aria-label="DevLabs home" className="mb-9">
         <img src="/logo.png" alt="" className="h-8 w-8 object-contain" />
       </a>

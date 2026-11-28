@@ -106,7 +106,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     title: `New Role Search ${opsPersonFrom(identity.founderName, identity.email)}`,
   });
 
-  return okJson({ jobId: String(job._id), next: `/founder/roles/${String(job._id)}?pane=chat` });
+  return okJson({ jobId: String(job._id), next: `/founder/home?chat=${String(job._id)}` });
 };
 
 export const prerender = false;
