@@ -265,3 +265,57 @@ export async function generateOpenRouterEmbedding(
     return null;
   }
 }
+
+// ── Speech-to-text (Whisper via OpenRouter) ───────────────────────────────────
+
+const OPENROUTER_TRANSCRIPTIONS_URL = 'https://openrouter.ai/api/v1/audio/transcriptions';
+const OPENROUTER_STT_TIMEOUT_MS = Number(process.env.OPENROUTER_STT_TIMEOUT_MS || 60000);
+
+export function getOpenRouterSttModel() {
+  return process.env.OPENROUTER_MODEL_STT || 'openai/whisper-large-v3-turbo';
+}
+
+/**
+ * Transcribe short voice-typing clips. Audio must be raw base64 bytes (no data: URI).
+ * Used as a fallback when the browser Web Speech API is unavailable (Arc, Brave, etc.).
+ */
+export async function transcribeOpenRouterAudio(params: {
+  audioBase64: string;
+  format: string;
+  language?: string;
+}): Promise<string> {
+  if (!hasOpenRouterConfig()) throw new Error('OPENROUTER_API_KEY not configured');
+  const format = params.format.replace(/^\./, '').toLowerCase() || 'webm';
+  const startedAt = Date.now();
+  const res = await fetch(OPENROUTER_TRANSCRIPTIONS_URL, {
+    method: 'POST',
+    signal: AbortSignal.timeout(OPENROUTER_STT_TIMEOUT_MS),
+    headers: {
+      Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      'Content-Type': 'application/json',
+      ...(process.env.OPENROUTER_HTTP_REFERER ? { 'HTTP-Referer': process.env.OPENROUTER_HTTP_REFERER } : {}),
+      ...(process.env.OPENROUTER_APP_NAME ? { 'X-Title': process.env.OPENROUTER_APP_NAME } : {}),
+    },
+    body: JSON.stringify({
+      model: getOpenRouterSttModel(),
+      language: params.language || 'en',
+      input_audio: {
+        data: params.audioBase64,
+        format,
+      },
+    }),
+  });
+  if (!res.ok) {
+    const details = await res.text();
+    throw new Error(`OpenRouter transcription failed (${res.status}): ${details.slice(0, 400)}`);
+  }
+  const data = (await res.json()) as { text?: string; usage?: Record<string, unknown> };
+  const text = typeof data.text === 'string' ? data.text.trim() : '';
+  console.info('[openrouter] transcription ok', {
+    model: getOpenRouterSttModel(),
+    durationMs: Date.now() - startedAt,
+    chars: text.length,
+    costUsd: data.usage?.cost ?? data.usage?.total_cost ?? null,
+  });
+  return text;
+}
