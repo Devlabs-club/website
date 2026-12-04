@@ -1,5 +1,6 @@
 ---
 import AppLayout from "../../../layouts/AppLayout.astro";
+import WrappedFonts from "../../../components/builder/wrapped/WrappedFonts.astro";
 import AgentWrappedPage from "../../../components/builder/AgentWrappedPage";
 import { parseShareCardParam, shortCardParam } from "../../../lib/agentWrapped/buildprintAttribution";
 import { loadWrappedOgData } from "../../../lib/agentWrapped/loadWrappedOgData";
@@ -41,5 +42,6 @@ const ogImage = `/api/builder/wrapped/${encodeURIComponent(builderId)}/og.png?c=
   ogImage={ogImage}
   ogImageAlt={`${pageTitle} — DevLabs AI Wrapped`}
 >
+  <WrappedFonts slot="head" />
   <AgentWrappedPage builderId={builderId} client:load />
 </AppLayout>

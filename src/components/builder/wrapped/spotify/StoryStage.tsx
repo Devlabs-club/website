@@ -7,7 +7,6 @@ import type { StoryViewerRole } from '../WrappedStoryPlayer';
 import { StoryCardView, type ShareHandlers } from './cards';
 import { analyticsCardKey, buildShareCaptions, cardDuration, deriveStory } from './deriveStory';
 import { downloadBlob, exportPosterBlob } from './exportCard';
-import { MeshBackdrop } from './MeshBackdrop';
 import { PointerProvider, StoryMotionProvider, type MotionMode } from './motionBits';
 import { CARD_PALETTES, type PosterVariantId } from './palette';
 
@@ -287,16 +286,9 @@ export const StoryStage: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 overflow-hidden text-[#0B0B0F]" style={{ background: palette.bg, fontFamily: 'Manrope, system-ui, sans-serif' }}>
+    <div className="fixed inset-0 z-40 overflow-hidden" style={{ background: palette.bg, color: palette.ink, fontFamily: '"Space Grotesk", system-ui, sans-serif' }}>
       <style>{`
         @keyframes wrapped-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-        @keyframes wrapped-blob-a { 0% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(8%, 6%, 0) scale(1.12); } 100% { transform: translate3d(0,0,0) scale(1); } }
-        @keyframes wrapped-blob-b { 0% { transform: translate3d(0,0,0) scale(1.05); } 50% { transform: translate3d(-10%, 8%, 0) scale(0.92); } 100% { transform: translate3d(0,0,0) scale(1.05); } }
-        @keyframes wrapped-pulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.06); } }
-        @keyframes wrapped-tap { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
-        @media (prefers-reduced-motion: reduce) {
-          .wrapped-blob, .wrapped-pulse { animation: none !important; }
-        }
       `}</style>
       <div className="pointer-events-none absolute inset-0 hidden md:block" style={{ background: palette.bg }} />
       <div className="relative flex h-full items-center justify-center md:p-6">
@@ -322,7 +314,7 @@ export const StoryStage: React.FC<Props> = ({
           }}
           onContextMenu={(event) => event.preventDefault()}
         >
-          <MeshBackdrop palette={palette} paused={paused} animate={mode === 'full'} />
+          <div className="absolute inset-0" style={{ background: palette.bg }} />
           <div className="absolute left-[5%] right-[5%] top-[max(12px,env(safe-area-inset-top))] z-30 flex gap-[5px]">
             {story.cards.map((item, itemIndex) => (
               <button
@@ -374,9 +366,9 @@ export const StoryStage: React.FC<Props> = ({
                   key={card.id}
                   className="absolute inset-0"
                   custom={dir}
-                  initial={mode === 'instant' ? false : { opacity: 0, x: dir * 70, rotate: dir * -2.5 }}
-                  animate={{ opacity: 1, x: 0, rotate: 0 }}
-                  exit={mode === 'instant' ? { opacity: 0 } : { opacity: 0, x: dir * -50 }}
+                  initial={mode === 'instant' ? false : { opacity: 0, y: dir * 28 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={mode === 'instant' ? { opacity: 0 } : { opacity: 0, y: dir * -20 }}
                   transition={{ duration: mode === 'instant' ? 0.01 : 0.34, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <StoryCardView card={card} model={story} palette={palette} index={index} total={total} share={share} />
@@ -384,11 +376,6 @@ export const StoryStage: React.FC<Props> = ({
               </AnimatePresence>
             </PointerProvider>
           </StoryMotionProvider>
-          {card.id === 'share' ? null : (
-            <p className="pointer-events-none absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-0 right-0 z-20 text-center font-mono text-[10px] font-bold uppercase tracking-[0.16em]" style={{ color: palette.ink }}>
-              Powered by DevLabs
-            </p>
-          )}
         </div>
       </div>
     </div>

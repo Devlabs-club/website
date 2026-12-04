@@ -87,11 +87,12 @@ export const CountReadout: React.FC<{
 }> = ({ value, final, suffix = '', delayMs = 400, className }) => {
   const mode = useStoryMotion();
   const decimals = final.includes('.') ? final.split('.')[1]?.replace(/\D/g, '').length || 0 : 0;
-  const [text, setText] = useState(mode === 'full' ? `0${suffix}` : final);
+  const done = `${final}${suffix}`;
+  const [text, setText] = useState(mode === 'full' ? `0${suffix}` : done);
 
   useEffect(() => {
     if (mode !== 'full') {
-      setText(final);
+      setText(done);
       return;
     }
     let raf = 0;
@@ -105,7 +106,7 @@ export const CountReadout: React.FC<{
       const t = Math.min(1, (now - startAt) / duration);
       const eased = 1 - Math.pow(1 - t, 4);
       if (t >= 1) {
-        setText(final);
+        setText(done);
         return;
       }
       const shown = decimals > 0 ? (value * eased).toFixed(decimals) : String(Math.round(value * eased));
@@ -114,7 +115,7 @@ export const CountReadout: React.FC<{
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, final, suffix, delayMs, mode, decimals]);
+  }, [value, final, suffix, delayMs, mode, decimals, done]);
 
   return (
     <span className={`tabular-nums ${className || ''}`} aria-label={final}>

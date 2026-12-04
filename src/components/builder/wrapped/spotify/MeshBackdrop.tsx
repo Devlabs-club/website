@@ -22,9 +22,9 @@ export const MeshBackdrop: React.FC<{ palette: CardPalette; paused: boolean; ani
         if (dead || !canvasRef.current) return;
         cleanup = mod.mountMesh(canvasRef.current, {
           base: palette.bg,
-          a: palette.accent,
-          b: palette.accent2,
-          c: palette.accent3,
+          a: palette.shape,
+          b: palette.ink,
+          c: palette.bg,
         }, () => pausedRef.current);
         setGlOn(true);
       })
@@ -34,14 +34,14 @@ export const MeshBackdrop: React.FC<{ palette: CardPalette; paused: boolean; ani
       cleanup();
       setGlOn(false);
     };
-  }, [animate, palette.bg, palette.accent, palette.accent2, palette.accent3]);
+  }, [animate, palette.bg, palette.ink, palette.shape]);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ background: palette.bg }} aria-hidden>
       <div
         className={`wrapped-blob absolute -left-[18%] -top-[12%] h-[78%] w-[78%] rounded-full blur-3xl ${animate ? '' : ''}`}
         style={{
-          background: palette.accent,
+          background: palette.shape,
           opacity: glOn ? 0 : 0.9,
           animation: animate ? 'wrapped-blob-a 12s linear infinite' : undefined,
         }}
@@ -49,7 +49,7 @@ export const MeshBackdrop: React.FC<{ palette: CardPalette; paused: boolean; ani
       <div
         className="wrapped-blob absolute -right-[20%] top-[18%] h-[70%] w-[72%] rounded-full blur-3xl"
         style={{
-          background: palette.accent2,
+          background: palette.ink,
           opacity: glOn ? 0 : 0.82,
           animation: animate ? 'wrapped-blob-b 14s linear infinite' : undefined,
         }}
@@ -57,7 +57,7 @@ export const MeshBackdrop: React.FC<{ palette: CardPalette; paused: boolean; ani
       <div
         className="wrapped-blob absolute bottom-[-18%] left-[10%] h-[62%] w-[80%] rounded-full blur-3xl"
         style={{
-          background: palette.accent3,
+          background: palette.shape,
           opacity: glOn ? 0 : 0.55,
           animation: animate ? 'wrapped-blob-a 16s linear infinite reverse' : undefined,
         }}

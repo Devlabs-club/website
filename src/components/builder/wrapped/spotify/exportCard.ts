@@ -12,23 +12,24 @@ function arrayBufferToBase64(buffer: ArrayBuffer) {
   return btoa(binary);
 }
 
-async function gatwickCss() {
+async function displayCss() {
   if (!fontCss) {
     fontCss = (async () => {
       try {
-        const faces = [
-          { weight: '100 350', path: '/fonts/PPGatwick-Ultralight.otf' },
-          { weight: '351 900', path: '/fonts/PPGatwick-Bold.otf' },
-        ];
-        const rules = await Promise.all(
-          faces.map(async ({ weight, path }) => {
-            const res = await fetch(path);
-            if (!res.ok) throw new Error(path);
-            const b64 = arrayBufferToBase64(await res.arrayBuffer());
-            return `@font-face{font-family:'PP Gatwick';font-weight:${weight};font-style:normal;src:url(data:font/opentype;base64,${b64}) format('opentype');}`;
-          })
+        const cssRes = await fetch(
+          'https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@500;600&display=swap'
         );
-        return rules.join('\n');
+        if (!cssRes.ok) throw new Error('css');
+        let css = await cssRes.text();
+        const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((match) => match[1].replace(/["']/g, ''));
+        for (const url of urls) {
+          const font = await fetch(url);
+          if (!font.ok) continue;
+          const b64 = arrayBufferToBase64(await font.arrayBuffer());
+          const format = url.includes('woff2') ? 'woff2' : 'woff';
+          css = css.split(url).join(`data:font/${format};base64,${b64}`);
+        }
+        return css;
       } catch {
         return ' ';
       }
@@ -40,12 +41,12 @@ async function gatwickCss() {
 export async function exportPosterBlob(node: HTMLElement) {
   const width = node.getBoundingClientRect().width || 360;
   const pixelRatio = Math.min(3, Math.max(2, 1080 / width));
-  const fontEmbedCSS = await gatwickCss();
+  const fontEmbedCSS = await displayCss();
   return toBlob(node, {
     pixelRatio,
     cacheBust: true,
     fontEmbedCSS: fontEmbedCSS || ' ',
-    backgroundColor: '#FFE14A',
+    backgroundColor: '#F6F1E6',
   });
 }
 
