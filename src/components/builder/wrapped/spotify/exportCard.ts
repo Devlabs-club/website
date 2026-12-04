@@ -46,7 +46,7 @@ export async function exportPosterBlob(node: HTMLElement) {
     pixelRatio,
     cacheBust: true,
     fontEmbedCSS: fontEmbedCSS || ' ',
-    backgroundColor: '#F6F1E6',
+    backgroundColor: '#071433',
   });
 }
 

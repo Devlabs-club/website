@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { StoryCard, StoryModel } from './deriveStory';
 import type { CardPalette, PosterVariantId } from './palette';
-import { CountReadout, useStoryMotion } from './motionBits';
+import { CountReadout, StoryMotionProvider, useStoryMotion } from './motionBits';
 import { PeakDial } from './PeakDial';
 import { RibbonField } from './RibbonField';
 import { SharePoster } from './SharePoster';
@@ -97,13 +97,11 @@ function CardFrame({
   palette,
   seed,
   scrim = 'bottom',
-  subtle = false,
   children,
 }: {
   palette: CardPalette;
   seed: string;
   scrim?: 'bottom' | 'center' | 'none';
-  subtle?: boolean;
   children: React.ReactNode;
 }) {
   const veil =
@@ -114,7 +112,7 @@ function CardFrame({
         : 'none';
   return (
     <div className="relative h-full overflow-hidden">
-      <RibbonField variant={palette.wallpaper} seed={seed} subtle={subtle} />
+      <RibbonField variant={palette.wallpaper} seed={seed} />
       {scrim === 'none' ? null : <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: veil }} />}
       <div className="relative z-10 h-full" style={{ textShadow: scrim === 'none' ? undefined : '0 8px 22px rgba(0,0,0,0.55)' }}>
         {children}
@@ -301,32 +299,49 @@ export type ShareHandlers = {
   posterRef: React.RefObject<HTMLDivElement | null>;
 };
 
+const EXPORT_SIZE = { width: 360, height: 640 };
+
 function ShareView({ model, palette, share }: { model: StoryModel; palette: CardPalette; share: ShareHandlers }) {
+  const poster = <SharePoster poster={model.poster} urlLabel={share.urlLabel} wallpaper={palette.wallpaper} ink={palette.ink} />;
   return (
-    <CardFrame palette={palette} seed="share" subtle scrim="none">
-    <div className="relative z-10 flex h-full flex-col px-[6cqw] pb-[5cqw] pt-[12cqw]" style={{ color: palette.ink }}>
+    <div className="relative h-full overflow-hidden" style={{ background: palette.bg }}>
+    <div
+      aria-hidden
+      className="pointer-events-none absolute top-0"
+      style={{ left: -10000, width: EXPORT_SIZE.width, height: EXPORT_SIZE.height }}
+    >
+      <StoryMotionProvider mode="instant">
+        <div ref={share.posterRef} style={{ width: EXPORT_SIZE.width, height: EXPORT_SIZE.height }}>
+          {poster}
+        </div>
+      </StoryMotionProvider>
+    </div>
+    <div className="relative z-10 flex h-full flex-col px-[6cqw] pb-[5cqw] pt-[15cqw]" style={{ color: palette.ink }}>
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        <div className="h-full max-h-full w-auto max-w-full" style={{ aspectRatio: '9 / 16' }}>
-          <div ref={share.posterRef} className="h-full w-full">
-            <SharePoster poster={model.poster} urlLabel={share.urlLabel} />
-          </div>
+        <div
+          className="h-full max-h-full w-auto max-w-full overflow-hidden rounded-[3.5cqw] shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
+          style={{ aspectRatio: '9 / 16' }}
+        >
+          {poster}
         </div>
       </div>
-      <div className="mt-[3cqw] grid grid-cols-2 gap-[1.6cqw]">
-        <TextButton onClick={share.onStory} disabled={share.busy} ink="#111111" fill={palette.shape}>
+      <div className="mt-[4cqw]">
+        <TextButton onClick={share.onStory} disabled={share.busy} ink="#111111" fill={palette.shape} wide>
           {share.busy ? 'Preparing…' : 'Share to Story'}
         </TextButton>
-        <TextButton onClick={share.onX} disabled={share.busy} ink={palette.bg} fill={palette.ink}>
+      </div>
+      <div className="mt-[2cqw] grid grid-cols-3 gap-[2cqw]">
+        <TextButton onClick={share.onX} disabled={share.busy} ink={palette.ink}>
           Post to X
         </TextButton>
-        <TextButton onClick={share.onLinkedIn} disabled={share.busy} ink={palette.bg} fill={palette.ink}>
+        <TextButton onClick={share.onLinkedIn} disabled={share.busy} ink={palette.ink}>
           LinkedIn
         </TextButton>
-        <TextButton onClick={share.onDownload} disabled={share.busy} ink={palette.bg} fill={palette.ink}>
-          Download
+        <TextButton onClick={share.onDownload} disabled={share.busy} ink={palette.ink}>
+          Save image
         </TextButton>
       </div>
-      <div className="mt-[2.4cqw] flex flex-wrap gap-x-[3.5cqw] gap-y-1 font-grotesk text-[3.2cqw] font-medium">
+      <div className="mt-[3cqw] flex flex-wrap justify-center gap-x-[4cqw] gap-y-1 font-grotesk text-[3.2cqw] font-medium opacity-80">
         <button type="button" onClick={share.onCopyLink} className="underline">
           Copy link
         </button>
@@ -354,7 +369,7 @@ function ShareView({ model, palette, share }: { model: StoryModel; palette: Card
             value={share.caption}
             onChange={(event) => share.setCaption(event.target.value)}
             rows={2}
-            className="mt-1 w-full resize-none bg-[#F6F1E6] px-2 py-1 text-[3.2cqw] text-[#111111]"
+            className="mt-1 w-full resize-none rounded-[2cqw] bg-white/10 px-2 py-1 text-[3.2cqw] text-inherit"
           />
         </label>
       ) : null}
@@ -374,13 +389,17 @@ function ShareView({ model, palette, share }: { model: StoryModel; palette: Card
           ))}
         </div>
       ) : null}
+    </div>
       {share.toast ? (
-        <p role="status" className="mt-[2cqw] font-grotesk text-[3.2cqw] font-medium">
+        <p
+          role="status"
+          className="absolute left-1/2 top-[13cqw] z-20 max-w-[86%] -translate-x-1/2 rounded-full px-[4cqw] py-[1.8cqw] text-center font-grotesk text-[3.2cqw] font-medium"
+          style={{ background: palette.ink, color: palette.bg }}
+        >
           {share.toast}
         </p>
       ) : null}
     </div>
-    </CardFrame>
   );
 }
 
@@ -390,20 +409,22 @@ function TextButton({
   disabled,
   ink,
   fill,
+  wide = false,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
   ink: string;
-  fill: string;
+  fill?: string;
+  wide?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="h-12 px-2 font-grotesk text-[3.4cqw] font-semibold disabled:opacity-60"
-      style={{ background: fill, color: ink }}
+      className={`${wide ? 'h-12 w-full text-[3.8cqw]' : 'h-11 text-[3.4cqw]'} rounded-full px-2 font-grotesk font-semibold disabled:opacity-60`}
+      style={fill ? { background: fill, color: ink } : { color: ink, boxShadow: `inset 0 0 0 1px ${ink}40` }}
     >
       {children}
     </button>
