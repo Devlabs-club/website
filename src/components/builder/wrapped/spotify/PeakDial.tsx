@@ -143,11 +143,9 @@ export function PeakDial({ buckets, peak, ink, glow }: { buckets: number[]; peak
         <motion.circle
           cx={hot.tip.x}
           cy={hot.tip.y}
-          r="3.2"
           fill="#FFFFFF"
-          style={{ transformOrigin: `${hot.tip.x}px ${hot.tip.y}px`, transformBox: 'view-box' }}
-          initial={live ? { scale: 0 } : false}
-          animate={live ? { scale: [0, 1.8, 1] } : { scale: 1 }}
+          initial={live ? { r: 0 } : false}
+          animate={live ? { r: [0, 5.8, 3.2] } : { r: 3.2 }}
           transition={{ delay: live ? sweepEnd : 0, duration: live ? 0.6 : 0, ease: EASE }}
         />
       </motion.g>
