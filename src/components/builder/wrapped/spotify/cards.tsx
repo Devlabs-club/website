@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import type { StoryCard, StoryModel } from './deriveStory';
+import { compactHour, type StoryCard, type StoryModel } from './deriveStory';
 import type { CardPalette, PosterVariantId } from './palette';
-import { CountReadout, StoryMotionProvider, useStoryMotion } from './motionBits';
+import { CountText, CountUp, StoryMotionProvider, useStoryMotion } from './motionBits';
 import { PeakDial } from './PeakDial';
 import { RibbonField } from './RibbonField';
 import { SharePoster } from './SharePoster';
@@ -18,7 +18,7 @@ function useFitWidth(text: string, fraction = 1) {
       const width = node.clientWidth;
       if (width < 8) return;
       const probe = document.createElement('span');
-      probe.textContent = text.toUpperCase();
+      probe.textContent = text.toUpperCase().replace(/\d/g, '0');
       probe.style.fontFamily = 'Anton, Impact, sans-serif';
       probe.style.fontSize = '100px';
       probe.style.letterSpacing = '-0.03em';
@@ -121,12 +121,6 @@ function CardFrame({
   );
 }
 
-function countParts(label: string) {
-  const match = label.match(/^([\d,.]+)(.*)$/);
-  if (!match) return { value: 0, final: label, suffix: '' };
-  return { value: Number(match[1].replace(/,/g, '')) || 0, final: match[1], suffix: match[2] };
-}
-
 function IntroView({ card, palette }: { card: Extract<StoryCard, { id: 'intro' }>; palette: CardPalette }) {
   return (
     <CardFrame palette={palette} seed="intro">
@@ -142,16 +136,17 @@ function IntroView({ card, palette }: { card: Extract<StoryCard, { id: 'intro' }
 }
 
 function HoursView({ card, palette }: { card: Extract<StoryCard, { id: 'hours' }>; palette: CardPalette }) {
-  const parts = countParts(card.heroLabel);
   const line = card.estimated ? `${card.periodLabel}. Estimated.` : card.periodLabel;
   return (
     <CardFrame palette={palette} seed="hours">
       <div className="flex h-full flex-col justify-end px-[7cqw] pb-[12cqw]">
         <HeroWord text={card.heroLabel} color={palette.ink}>
-          <CountReadout value={parts.value} final={parts.final} suffix={parts.suffix} />
+          <CountUp label={card.heroLabel} tracking={-0.03} />
         </HeroWord>
         <div className="mt-[3cqw]">
-          <Support color={palette.ink}>hours · {line}</Support>
+          <Support color={palette.ink}>
+            hours · <CountText text={line} />
+          </Support>
         </div>
       </div>
     </CardFrame>
@@ -159,13 +154,12 @@ function HoursView({ card, palette }: { card: Extract<StoryCard, { id: 'hours' }
 }
 
 function TokensView({ card, palette }: { card: Extract<StoryCard, { id: 'tokens' }>; palette: CardPalette }) {
-  const parts = countParts(card.totalLabel);
   const line = card.cursorEstimated ? 'Tokens. Cursor’s share is estimated.' : 'Tokens.';
   return (
     <CardFrame palette={palette} seed="tokens" scrim="center">
       <div className="flex h-full flex-col justify-center px-[7cqw]">
         <HeroWord text={card.totalLabel} color={palette.ink}>
-          <CountReadout value={parts.value} final={parts.final} suffix={parts.suffix} />
+          <CountUp label={card.totalLabel} tracking={-0.03} />
         </HeroWord>
         <div className="mt-[4cqw]">
           <Support color={palette.ink}>{line}</Support>
@@ -182,7 +176,7 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
         <HeroWord text={card.hero} color={palette.ink} />
         <div className="mt-[4cqw]">
           <Support color={palette.ink}>
-            <CountReadout value={card.percent} final={String(card.percent)} suffix="%" /> of your sessions.
+            <CountUp label={`${card.percent}%`} delayMs={450} /> of your sessions.
           </Support>
         </div>
       </div>
@@ -191,8 +185,6 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
 }
 
 function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>; palette: CardPalette }) {
-  const twelve = card.hour % 12 === 0 ? 12 : card.hour % 12;
-  const suffix = card.hour >= 12 ? 'PM' : 'AM';
   return (
     <CardFrame palette={palette} seed="peak">
       <div className="flex h-full flex-col px-[7cqw] pb-[12cqw] pt-[16cqw]">
@@ -203,7 +195,7 @@ function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>;
         </div>
         <div className="mt-[4cqw]">
           <HeroWord text={card.hero} color={palette.ink} fraction={0.62}>
-            <CountReadout value={twelve} final={String(twelve)} suffix={suffix} />
+            <CountUp label={card.hero} value={card.hour} format={compactHour} tracking={-0.03} delayMs={250} durationMs={1100} />
           </HeroWord>
           <div className="mt-[2cqw]">
             <Support color={palette.ink}>When you build.</Support>
@@ -230,13 +222,13 @@ function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }
               {segment.agent}
             </span>
             <span className="font-display text-[9cqw] leading-none tracking-[-0.03em]">
-              <CountReadout value={segment.percent} final={String(segment.percent)} suffix="%" />
+              <CountUp label={`${segment.percent}%`} tracking={-0.03} align="end" delayMs={350 + index * 120} />
             </span>
           </li>
         ))}
       </ol>
       <p className="mt-[7cqw] max-w-[22ch] font-grotesk text-[4.2cqw] font-medium leading-snug" style={{ color: palette.ink }}>
-        {card.tokenNote || 'Share of sessions.'}
+        <CountText text={card.tokenNote || 'Share of sessions.'} />
       </p>
     </div>
     </CardFrame>
@@ -255,7 +247,9 @@ function ArchetypeView({ card, palette }: { card: Extract<StoryCard, { id: 'arch
         ))}
         {line ? (
           <div className="mt-[5cqw] flex justify-center">
-            <Support color={palette.ink}>{line}</Support>
+            <Support color={palette.ink}>
+              <CountText text={line} />
+            </Support>
           </div>
         ) : null}
       </div>

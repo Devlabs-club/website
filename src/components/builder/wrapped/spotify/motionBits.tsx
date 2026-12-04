@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { EASE_BACK, EASE_OUT } from './palette';
 
@@ -78,53 +78,130 @@ export const Slam: React.FC<{ delay?: number; className?: string; children: Reac
   );
 };
 
-export const CountReadout: React.FC<{
-  value: number;
-  final: string;
-  suffix?: string;
+type CountParts = { prefix: string; suffix: string; value: number; decimals: number; grouped: boolean };
+
+const NUMBER_SOURCE = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`;
+const NUMBER = new RegExp(NUMBER_SOURCE);
+
+function parseCount(label: string): CountParts | null {
+  const match = label.match(NUMBER);
+  if (!match || match.index == null) return null;
+  const digits = match[0];
+  return {
+    prefix: label.slice(0, match.index),
+    suffix: label.slice(match.index + digits.length),
+    value: Number(digits.replace(/,/g, '')) || 0,
+    decimals: digits.includes('.') ? digits.split('.')[1].length : 0,
+    grouped: digits.includes(','),
+  };
+}
+
+function formatCount(value: number, parts: CountParts) {
+  if (parts.grouped) {
+    return value.toLocaleString('en-US', { minimumFractionDigits: parts.decimals, maximumFractionDigits: parts.decimals });
+  }
+  return value.toFixed(parts.decimals);
+}
+
+/** Every digit sits in a 1ch box: Anton has no tabular figures, and its "1" is narrower than the rest. */
+function Digits({ text, tracking }: { text: string; tracking: number }) {
+  return (
+    <>
+      {Array.from(text).map((char, index) =>
+        /\d/.test(char) ? (
+          <span
+            key={index}
+            className="inline-block text-center"
+            style={{ width: tracking ? `calc(1ch + ${tracking}em)` : '1ch', letterSpacing: 0 }}
+          >
+            {char}
+          </span>
+        ) : (
+          <React.Fragment key={index}>{char}</React.Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+/**
+ * Counts the number inside a label ("9.8B", "88%", "2PM", "1,204") up from `from`, keeping its
+ * prefix and suffix on screen the whole time. Reserves the final width so nothing reflows.
+ * Pass `value` + `format` to count a number whose label is derived from it (e.g. hour → "2PM").
+ */
+export const CountUp: React.FC<{
+  label: string;
+  from?: number;
   delayMs?: number;
-  className?: string;
-}> = ({ value, final, suffix = '', delayMs = 400, className }) => {
+  durationMs?: number;
+  /** Letter-spacing of the surrounding type, in em, so digit boxes keep its rhythm. */
+  tracking?: number;
+  align?: 'start' | 'end';
+  value?: number;
+  format?: (value: number) => string;
+}> = ({ label, from = 0, delayMs = 300, durationMs = 1300, tracking = 0, align = 'start', value: rawValue, format }) => {
   const mode = useStoryMotion();
-  const decimals = final.includes('.') ? final.split('.')[1]?.replace(/\D/g, '').length || 0 : 0;
-  const done = `${final}${suffix}`;
-  const digits = decimals > 0 ? 0 : Math.max(1, final.replace(/\D/g, '').length);
-  const start = `${decimals > 0 ? (0).toFixed(decimals) : '0'.repeat(digits)}${suffix}`;
-  const [text, setText] = useState(mode === 'full' ? start : done);
+  const parts = useMemo<CountParts | null>(
+    () =>
+      format && rawValue != null
+        ? { prefix: '', suffix: '', value: rawValue, decimals: 0, grouped: false }
+        : parseCount(label),
+    [label, format, rawValue]
+  );
+  const target = parts?.value ?? 0;
+  const start = Math.min(from, target);
+  const [value, setValue] = useState(mode === 'full' ? start : target);
 
   useEffect(() => {
-    if (mode !== 'full') {
-      setText(done);
+    if (mode !== 'full' || !parts) {
+      setValue(target);
       return;
     }
+    setValue(start);
     let raf = 0;
     const startAt = performance.now() + delayMs;
-    const duration = 1200;
     const tick = (now: number) => {
-      if (now < startAt) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      const t = Math.min(1, (now - startAt) / duration);
-      const eased = 1 - Math.pow(1 - t, 4);
-      if (t >= 1) {
-        setText(done);
-        return;
-      }
-      const shown = decimals > 0 ? (value * eased).toFixed(decimals) : String(Math.round(value * eased)).padStart(digits, '0');
-      setText(`${shown}${suffix}`);
-      raf = requestAnimationFrame(tick);
+      const t = Math.min(1, Math.max(0, (now - startAt) / durationMs));
+      const eased = t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+      const scale = 10 ** parts.decimals;
+      setValue(t >= 1 ? target : Math.round((start + (target - start) * eased) * scale) / scale);
+      if (t < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, final, suffix, delayMs, mode, decimals, digits, done, start]);
+  }, [mode, parts, target, start, delayMs, durationMs]);
 
+  if (!parts) return <>{label}</>;
+  const render = (n: number) => (
+    <>
+      {parts.prefix}
+      <Digits text={format ? format(n) : formatCount(n, parts)} tracking={tracking} />
+      {parts.suffix}
+    </>
+  );
   return (
-    <span className={`tabular-nums ${className || ''}`} style={{ fontVariantNumeric: 'tabular-nums' }} aria-label={done}>
-      {text}
-    </span>
+    <>
+      <span className="sr-only">{label}</span>
+      <span aria-hidden className="inline-grid tabular-nums" style={{ justifyItems: align }}>
+        <span style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{render(target)}</span>
+        <span style={{ gridArea: '1 / 1' }}>{render(value)}</span>
+      </span>
+    </>
   );
 };
+
+/** Counts every number in a sentence ("96% of your sessions.") and leaves the words alone. */
+export function CountText({ text, delayMs = 450 }: { text: string; delayMs?: number }) {
+  const pieces = text.split(new RegExp(`((?:${NUMBER_SOURCE})%?)`));
+  if (pieces.length === 1) return <>{text}</>;
+  return (
+    <>
+      {pieces.map((piece, index) =>
+        index % 2 === 1 ? <CountUp key={index} label={piece} delayMs={delayMs} /> : <React.Fragment key={index}>{piece}</React.Fragment>
+      )}
+    </>
+  );
+}
 
 export function HyphenBits({ text }: { text: string }) {
   const parts = text.split('-');

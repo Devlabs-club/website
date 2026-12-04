@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { PosterFacts, PosterStat } from './deriveStory';
-import { CountReadout, useStoryMotion } from './motionBits';
+import { CountUp, useStoryMotion } from './motionBits';
 import { RibbonField, type WallpaperId } from './RibbonField';
 
 function Fitted({ text, delay, color }: { text: string; delay: number; color: string }) {
@@ -120,14 +120,9 @@ export const SharePoster: React.FC<{
           >
             {stats.map((stat) => {
               const label = displayValue(stat);
-              const match = label.match(/^([\d,.]+)(.*)$/);
               return (
                 <p key={stat.id} className="font-display text-[13cqw] leading-none tracking-[-0.03em]">
-                  {match ? (
-                    <CountReadout value={Number(match[1].replace(/,/g, '')) || 0} final={match[1]} suffix={match[2]} />
-                  ) : (
-                    label
-                  )}
+                  <CountUp label={label} from={stat.id === 'peak' ? 1 : 0} tracking={-0.03} delayMs={500} />
                 </p>
               );
             })}
