@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { PosterFacts, PosterStat } from './deriveStory';
-import { useStoryMotion } from './motionBits';
+import { CountReadout, useStoryMotion } from './motionBits';
 import { RibbonField, type WallpaperId } from './RibbonField';
 
 function Fitted({ text, delay, color }: { text: string; delay: number; color: string }) {
@@ -118,11 +118,19 @@ export const SharePoster: React.FC<{
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: mode === 'instant' ? 0 : 0.35, duration: mode === 'instant' ? 0 : 0.4 }}
           >
-            {stats.map((stat) => (
-              <p key={stat.id} className="font-display text-[13cqw] leading-none tracking-[-0.03em]">
-                {displayValue(stat)}
-              </p>
-            ))}
+            {stats.map((stat) => {
+              const label = displayValue(stat);
+              const match = label.match(/^([\d,.]+)(.*)$/);
+              return (
+                <p key={stat.id} className="font-display text-[13cqw] leading-none tracking-[-0.03em]">
+                  {match ? (
+                    <CountReadout value={Number(match[1].replace(/,/g, '')) || 0} final={match[1]} suffix={match[2]} />
+                  ) : (
+                    label
+                  )}
+                </p>
+              );
+            })}
           </motion.div>
         ) : null}
         <div className="mt-[6cqw] flex items-end justify-between gap-[3cqw] font-grotesk text-[2.8cqw] font-medium leading-snug opacity-80">

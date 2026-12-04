@@ -181,7 +181,9 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
       <div className="flex h-full flex-col justify-end px-[7cqw] pb-[14cqw]">
         <HeroWord text={card.hero} color={palette.ink} />
         <div className="mt-[4cqw]">
-          <Support color={palette.ink}>{card.percent}% of your sessions.</Support>
+          <Support color={palette.ink}>
+            <CountReadout value={card.percent} final={String(card.percent)} suffix="%" /> of your sessions.
+          </Support>
         </div>
       </div>
     </CardFrame>
@@ -189,6 +191,8 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
 }
 
 function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>; palette: CardPalette }) {
+  const twelve = card.hour % 12 === 0 ? 12 : card.hour % 12;
+  const suffix = card.hour >= 12 ? 'PM' : 'AM';
   return (
     <CardFrame palette={palette} seed="peak">
       <div className="flex h-full flex-col px-[7cqw] pb-[12cqw] pt-[16cqw]">
@@ -198,7 +202,9 @@ function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>;
           </div>
         </div>
         <div className="mt-[4cqw]">
-          <HeroWord text={card.hero} color={palette.ink} fraction={0.62} />
+          <HeroWord text={card.hero} color={palette.ink} fraction={0.62}>
+            <CountReadout value={twelve} final={String(twelve)} suffix={suffix} />
+          </HeroWord>
           <div className="mt-[2cqw]">
             <Support color={palette.ink}>When you build.</Support>
           </div>
@@ -223,7 +229,9 @@ function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }
             <span className="min-w-0 flex-1 truncate font-display text-[9cqw] uppercase leading-none tracking-[-0.03em]">
               {segment.agent}
             </span>
-            <span className="font-display text-[9cqw] leading-none tracking-[-0.03em]">{segment.percent}%</span>
+            <span className="font-display text-[9cqw] leading-none tracking-[-0.03em]">
+              <CountReadout value={segment.percent} final={String(segment.percent)} suffix="%" />
+            </span>
           </li>
         ))}
       </ol>
