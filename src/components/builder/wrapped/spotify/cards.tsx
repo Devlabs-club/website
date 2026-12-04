@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import type { StoryCard, StoryModel } from './deriveStory';
 import type { CardPalette, PosterVariantId } from './palette';
 import { CountReadout, useStoryMotion } from './motionBits';
+import { PeakDial } from './PeakDial';
 import { RibbonField } from './RibbonField';
 import { SharePoster } from './SharePoster';
 
@@ -190,33 +191,20 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
 }
 
 function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>; palette: CardPalette }) {
-  const mode = useStoryMotion();
-  const max = Math.max(...card.buckets, 1);
   return (
     <CardFrame palette={palette} seed="peak">
-      <div className="flex h-full flex-col">
-      <div className="relative z-10 flex flex-1 flex-col justify-end px-[7cqw] pb-[4cqw]">
-        <HeroWord text={card.hero} color={palette.ink} />
-        <div className="mt-[3cqw]">
-          <Support color={palette.ink}>When you build.</Support>
+      <div className="flex h-full flex-col px-[7cqw] pb-[12cqw] pt-[16cqw]">
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <div className="aspect-square w-full max-w-full" style={{ maxHeight: '100%' }}>
+            <PeakDial buckets={card.buckets} peak={card.hour} ink={palette.ink} glow={palette.shape} />
+          </div>
         </div>
-      </div>
-      <div className="flex h-[34%] items-end gap-[0.8cqw] px-[5cqw] pb-[8cqw]">
-        {card.buckets.map((value, index) => {
-          const height = Math.max(8, Math.round((value / max) * 100));
-          const hot = index === card.hour;
-          return (
-            <motion.div
-              key={index}
-              className="flex-1 origin-bottom"
-              style={{ height: `${height}%`, background: hot ? palette.shape : 'rgba(244,247,255,0.72)' }}
-              initial={mode === 'instant' ? false : { scaleY: 0 }}
-              animate={{ scaleY: 1 }}
-              transition={{ delay: mode === 'instant' ? 0 : 0.05 + index * 0.015, duration: mode === 'instant' ? 0 : 0.35, ease: [0.16, 1, 0.3, 1] }}
-            />
-          );
-        })}
-      </div>
+        <div className="mt-[4cqw]">
+          <HeroWord text={card.hero} color={palette.ink} fraction={0.62} />
+          <div className="mt-[2cqw]">
+            <Support color={palette.ink}>When you build.</Support>
+          </div>
+        </div>
       </div>
     </CardFrame>
   );
