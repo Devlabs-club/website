@@ -1,23 +1,25 @@
 import type { StoryCardId } from './deriveStory';
+import type { WallpaperId } from './RibbonField';
 
 export type CardPalette = {
   bg: string;
   ink: string;
-  /** One solid shape color. Not a gradient stop. */
+  /** Accent for the hot data mark and the primary share button. */
   shape: string;
+  wallpaper: WallpaperId;
 };
 
-/** Two solid colors per card, plus one shape. Flat pairs, no mesh. */
+/** Neighbors use different wallpapers. Ink stays light so type holds on the ribbons. */
 export const CARD_PALETTES: Record<StoryCardId, CardPalette> = {
-  intro: { bg: '#FF3D8A', ink: '#F6F1E6', shape: '#1A27FF' },
-  hours: { bg: '#D6FF3F', ink: '#111111', shape: '#111111' },
-  tokens: { bg: '#FF5C1C', ink: '#FFF4E4', shape: '#FFF4E4' },
-  model: { bg: '#1A27FF', ink: '#F6F1E6', shape: '#FF3D8A' },
-  peak: { bg: '#FFF4E4', ink: '#111111', shape: '#FF5C1C' },
-  bench: { bg: '#111111', ink: '#D6FF3F', shape: '#D6FF3F' },
-  archetype: { bg: '#FF3D8A', ink: '#111111', shape: '#F6F1E6' },
-  evidence: { bg: '#1A27FF', ink: '#F6F1E6', shape: '#D6FF3F' },
-  share: { bg: '#111111', ink: '#F6F1E6', shape: '#D6FF3F' },
+  intro: { bg: '#071433', ink: '#F4F7FF', shape: '#FF2D8A', wallpaper: 'cobalt' },
+  hours: { bg: '#070806', ink: '#F6F1E6', shape: '#C6FF3A', wallpaper: 'halftone' },
+  tokens: { bg: '#2A1408', ink: '#FFF6E8', shape: '#FFF1D6', wallpaper: 'ember' },
+  model: { bg: '#120814', ink: '#FFF5FB', shape: '#FF2BD6', wallpaper: 'violet' },
+  peak: { bg: '#071433', ink: '#F4F7FF', shape: '#FF2D8A', wallpaper: 'cobalt' },
+  bench: { bg: '#070806', ink: '#F6F1E6', shape: '#FF6A1A', wallpaper: 'halftone' },
+  archetype: { bg: '#2A1408', ink: '#FFF6E8', shape: '#FFF1D6', wallpaper: 'ember' },
+  evidence: { bg: '#120814', ink: '#FFF5FB', shape: '#FF2BD6', wallpaper: 'violet' },
+  share: { bg: '#070806', ink: '#F6F1E6', shape: '#D6FF3F', wallpaper: 'cobalt' },
 };
 
 export const POSTER_VARIANTS = [

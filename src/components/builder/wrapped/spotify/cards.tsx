@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import type { StoryCard, StoryModel } from './deriveStory';
 import type { CardPalette, PosterVariantId } from './palette';
 import { CountReadout, useStoryMotion } from './motionBits';
+import { RibbonField } from './RibbonField';
 import { SharePoster } from './SharePoster';
 
 function useFitWidth(text: string, fraction = 1) {
@@ -91,28 +92,33 @@ function Support({ children, color }: { children: React.ReactNode; color: string
   );
 }
 
-function Shape({
-  color,
-  className,
-  from,
+function CardFrame({
+  palette,
+  seed,
+  scrim = 'bottom',
+  subtle = false,
+  children,
 }: {
-  color: string;
-  className: string;
-  from: { x?: number; y?: number; scale?: number };
+  palette: CardPalette;
+  seed: string;
+  scrim?: 'bottom' | 'center' | 'none';
+  subtle?: boolean;
+  children: React.ReactNode;
 }) {
-  const mode = useStoryMotion();
-  if (mode === 'instant') {
-    return <div aria-hidden className={`pointer-events-none absolute ${className}`} style={{ background: color }} />;
-  }
+  const veil =
+    scrim === 'bottom'
+      ? 'linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.34) 36%, rgba(0,0,0,0.05) 62%, transparent 78%)'
+      : scrim === 'center'
+        ? 'radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 42%, transparent 74%)'
+        : 'none';
   return (
-    <motion.div
-      aria-hidden
-      className={`pointer-events-none absolute ${className}`}
-      style={{ background: color }}
-      initial={{ opacity: 0, ...from }}
-      animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-    />
+    <div className="relative h-full overflow-hidden">
+      <RibbonField variant={palette.wallpaper} seed={seed} subtle={subtle} />
+      {scrim === 'none' ? null : <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: veil }} />}
+      <div className="relative z-10 h-full" style={{ textShadow: scrim === 'none' ? undefined : '0 8px 22px rgba(0,0,0,0.55)' }}>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -124,16 +130,15 @@ function countParts(label: string) {
 
 function IntroView({ card, palette }: { card: Extract<StoryCard, { id: 'intro' }>; palette: CardPalette }) {
   return (
-    <div className="relative h-full">
-      <Shape color={palette.shape} className="-right-[18cqw] -top-[10cqw] h-[78cqw] w-[78cqw] rounded-full" from={{ x: 40, scale: 0.7 }} />
-      <div className="relative z-10 flex h-full flex-col justify-end px-[7cqw] pb-[12cqw] pt-[16cqw]">
+    <CardFrame palette={palette} seed="intro">
+      <div className="flex h-full flex-col justify-end px-[7cqw] pb-[12cqw] pt-[16cqw]">
         <HeroWord text="Agent" color={palette.ink} />
         <HeroWord text="Wrapped" color={palette.ink} />
         <div className="mt-[5cqw]">
           <Support color={palette.ink}>{card.name ? `${card.name}.` : 'How you build.'}</Support>
         </div>
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
@@ -141,17 +146,16 @@ function HoursView({ card, palette }: { card: Extract<StoryCard, { id: 'hours' }
   const parts = countParts(card.heroLabel);
   const line = card.estimated ? `${card.periodLabel}. Estimated.` : card.periodLabel;
   return (
-    <div className="relative h-full overflow-hidden">
-      <Shape color={palette.shape} className="-right-[6cqw] top-[26%] h-[52cqw] w-[52cqw] rounded-full" from={{ x: 30, scale: 0.8 }} />
-      <div className="relative z-10 flex h-full flex-col justify-end px-[7cqw] pb-[12cqw]">
-        <HeroWord text={card.heroLabel} color={palette.ink} fraction={0.58}>
+    <CardFrame palette={palette} seed="hours">
+      <div className="flex h-full flex-col justify-end px-[7cqw] pb-[12cqw]">
+        <HeroWord text={card.heroLabel} color={palette.ink}>
           <CountReadout value={parts.value} final={parts.final} suffix={parts.suffix} />
         </HeroWord>
         <div className="mt-[3cqw]">
           <Support color={palette.ink}>hours · {line}</Support>
         </div>
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
@@ -159,31 +163,29 @@ function TokensView({ card, palette }: { card: Extract<StoryCard, { id: 'tokens'
   const parts = countParts(card.totalLabel);
   const line = card.cursorEstimated ? 'Tokens. Cursor’s share is estimated.' : 'Tokens.';
   return (
-    <div className="relative h-full overflow-hidden">
-      <Shape color={palette.shape} className="-right-[16cqw] bottom-[8cqw] h-[64cqw] w-[64cqw] rounded-full" from={{ x: 40, scale: 0.7 }} />
-      <div className="relative z-10 flex h-full flex-col justify-center px-[7cqw]">
-        <HeroWord text={card.totalLabel} color={palette.ink} fraction={0.78}>
+    <CardFrame palette={palette} seed="tokens" scrim="center">
+      <div className="flex h-full flex-col justify-center px-[7cqw]">
+        <HeroWord text={card.totalLabel} color={palette.ink}>
           <CountReadout value={parts.value} final={parts.final} suffix={parts.suffix} />
         </HeroWord>
         <div className="mt-[4cqw]">
           <Support color={palette.ink}>{line}</Support>
         </div>
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
 function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }>; palette: CardPalette }) {
   return (
-    <div className="relative h-full overflow-hidden">
-      <Shape color={palette.shape} className="-left-[24cqw] top-[8cqw] h-[70cqw] w-[70cqw] rounded-full" from={{ x: -40, scale: 0.6 }} />
-      <div className="relative z-10 flex h-full flex-col justify-end px-[7cqw] pb-[14cqw]">
+    <CardFrame palette={palette} seed="model">
+      <div className="flex h-full flex-col justify-end px-[7cqw] pb-[14cqw]">
         <HeroWord text={card.hero} color={palette.ink} />
         <div className="mt-[4cqw]">
           <Support color={palette.ink}>{card.percent}% of your sessions.</Support>
         </div>
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
@@ -191,7 +193,8 @@ function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>;
   const mode = useStoryMotion();
   const max = Math.max(...card.buckets, 1);
   return (
-    <div className="relative flex h-full flex-col overflow-hidden">
+    <CardFrame palette={palette} seed="peak">
+      <div className="flex h-full flex-col">
       <div className="relative z-10 flex flex-1 flex-col justify-end px-[7cqw] pb-[4cqw]">
         <HeroWord text={card.hero} color={palette.ink} />
         <div className="mt-[3cqw]">
@@ -206,7 +209,7 @@ function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>;
             <motion.div
               key={index}
               className="flex-1 origin-bottom"
-              style={{ height: `${height}%`, background: hot ? palette.shape : palette.ink }}
+              style={{ height: `${height}%`, background: hot ? palette.shape : 'rgba(244,247,255,0.72)' }}
               initial={mode === 'instant' ? false : { scaleY: 0 }}
               animate={{ scaleY: 1 }}
               transition={{ delay: mode === 'instant' ? 0 : 0.05 + index * 0.015, duration: mode === 'instant' ? 0 : 0.35, ease: [0.16, 1, 0.3, 1] }}
@@ -214,14 +217,16 @@ function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>;
           );
         })}
       </div>
-    </div>
+      </div>
+    </CardFrame>
   );
 }
 
 function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }>; palette: CardPalette }) {
   const rows = card.segments.slice(0, 4);
   return (
-    <div className="relative flex h-full flex-col justify-center px-[7cqw] py-[16cqw]">
+    <CardFrame palette={palette} seed="bench" scrim="center">
+    <div className="flex h-full flex-col justify-center px-[7cqw] py-[16cqw]">
       <p className="font-grotesk text-[4.2cqw] font-medium" style={{ color: palette.ink }}>
         Your bench
       </p>
@@ -240,6 +245,7 @@ function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }
         {card.tokenNote || 'Share of sessions.'}
       </p>
     </div>
+    </CardFrame>
   );
 }
 
@@ -247,8 +253,8 @@ function ArchetypeView({ card, palette }: { card: Extract<StoryCard, { id: 'arch
   const words = card.name.trim().split(/\s+/).filter(Boolean);
   const line = card.forming ? card.proof : card.line;
   return (
-    <div className="relative flex h-full flex-col items-center justify-center overflow-hidden px-[7cqw] text-center">
-      <Shape color={palette.shape} className="left-[6cqw] top-[10cqw] h-[78cqw] w-[78cqw] rounded-full" from={{ scale: 0.5 }} />
+    <CardFrame palette={palette} seed="archetype" scrim="center">
+    <div className="flex h-full flex-col items-center justify-center px-[7cqw] text-center">
       <div className="relative z-10 w-full">
         {words.map((word) => (
           <HeroWord key={word} text={word} color={palette.ink} />
@@ -260,20 +266,20 @@ function ArchetypeView({ card, palette }: { card: Extract<StoryCard, { id: 'arch
         ) : null}
       </div>
     </div>
+    </CardFrame>
   );
 }
 
 function EvidenceView({ card, palette }: { card: Extract<StoryCard, { id: 'evidence' }>; palette: CardPalette }) {
   return (
-    <div className="relative h-full overflow-hidden">
-      <Shape color={palette.shape} className="-bottom-[18cqw] -right-[18cqw] h-[70cqw] w-[70cqw] rounded-full" from={{ scale: 0.6 }} />
-      <div className="relative z-10 flex h-full flex-col justify-center px-[7cqw]">
+    <CardFrame palette={palette} seed="evidence" scrim="center">
+      <div className="flex h-full flex-col justify-center px-[7cqw]">
         <HeroWord text={card.strength} color={palette.ink} />
         <div className="mt-[5cqw]">
           <Support color={palette.ink}>Not a grade out of 100.</Support>
         </div>
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
@@ -309,6 +315,7 @@ export type ShareHandlers = {
 
 function ShareView({ model, palette, share }: { model: StoryModel; palette: CardPalette; share: ShareHandlers }) {
   return (
+    <CardFrame palette={palette} seed="share" subtle scrim="none">
     <div className="relative z-10 flex h-full flex-col px-[6cqw] pb-[5cqw] pt-[12cqw]" style={{ color: palette.ink }}>
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <div className="h-full max-h-full w-auto max-w-full" style={{ aspectRatio: '9 / 16' }}>
@@ -385,6 +392,7 @@ function ShareView({ model, palette, share }: { model: StoryModel; palette: Card
         </p>
       ) : null}
     </div>
+    </CardFrame>
   );
 }
 
