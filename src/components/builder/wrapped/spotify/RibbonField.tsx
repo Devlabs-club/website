@@ -134,13 +134,16 @@ export function RibbonField({
   variant,
   seed,
   subtle = false,
+  frozen = false,
 }: {
   variant: WallpaperId;
   seed: string;
   subtle?: boolean;
+  /** Settled frame, no motion. Used so the share export matches the finished wallpaper. */
+  frozen?: boolean;
 }) {
   const mode = useStoryMotion();
-  const live = mode === 'full';
+  const live = mode === 'full' && !frozen;
   const uid = useId().replace(/:/g, '');
   const theme = THEMES[variant];
   const shift = seedShift(seed);
@@ -157,6 +160,7 @@ export function RibbonField({
       aria-hidden
       style={{ background: theme.base, opacity: subtle ? 0.5 : 1 }}
     >
+      {live ? (
       <style>{`
         .ribbon-live .ribbon-band {
           animation: ribbon-slide 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -188,6 +192,7 @@ export function RibbonField({
           .ribbon-live .ribbon-glint { stroke-dasharray: 9 91; stroke-dashoffset: 34; opacity: 1; }
         }
       `}</style>
+      ) : null}
       <svg className={live ? 'ribbon-live' : 'ribbon-still'} viewBox="0 0 100 178" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">
         <defs>
           {bands.map((band) => (
@@ -218,7 +223,7 @@ export function RibbonField({
             <path d={band.fill} fill={`url(#${uid}-g${band.index})`} />
             {theme.dot ? <path d={band.fill} fill={`url(#${uid}-dots)`} mask={`url(#${uid}-m${band.index})`} opacity="0.85" /> : null}
             <path
-              className="ribbon-rim"
+              className={live ? 'ribbon-rim' : undefined}
               d={band.edge}
               fill="none"
               stroke={band.glow}
@@ -226,17 +231,22 @@ export function RibbonField({
               strokeLinecap="round"
               strokeLinejoin="round"
               pathLength={100}
-              style={{ animationDelay: `${0.32 + band.index * 0.1}s` }}
+              strokeDasharray={live ? undefined : '100'}
+              strokeDashoffset={live ? undefined : 0}
+              style={live ? { animationDelay: `${0.32 + band.index * 0.1}s` } : undefined}
             />
             <path
-              className="ribbon-glint"
+              className={live ? 'ribbon-glint' : undefined}
               d={band.edge}
               fill="none"
               stroke={band.index % 2 === 0 ? theme.rim2 : theme.rim}
               strokeWidth="0.85"
               strokeLinecap="round"
               pathLength={100}
-              style={{ animationDelay: `${1.45 + band.index * 0.45}s, ${1.4 + band.index * 0.45}s` }}
+              strokeDasharray={live ? undefined : '9 91'}
+              strokeDashoffset={live ? undefined : 34}
+              opacity={live ? undefined : 1}
+              style={live ? { animationDelay: `${1.45 + band.index * 0.45}s, ${1.4 + band.index * 0.45}s` } : undefined}
             />
           </g>
         ))}

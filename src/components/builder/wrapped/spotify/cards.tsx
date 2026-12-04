@@ -311,7 +311,7 @@ function ShareView({ model, palette, share }: { model: StoryModel; palette: Card
       style={{ left: -10000, width: EXPORT_SIZE.width, height: EXPORT_SIZE.height }}
     >
       <StoryMotionProvider mode="instant">
-        <div ref={share.posterRef} style={{ width: EXPORT_SIZE.width, height: EXPORT_SIZE.height }}>
+        <div ref={share.posterRef} data-export-bg="#071433" style={{ width: EXPORT_SIZE.width, height: EXPORT_SIZE.height, background: '#071433' }}>
           {poster}
         </div>
       </StoryMotionProvider>
