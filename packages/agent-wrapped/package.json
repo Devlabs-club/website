@@ -1,9 +1,10 @@
 {
-  "name": "devlabs-talent",
-  "version": "0.4.3",
-  "description": "Generate safe DevLabs AI Wrapped reports from builder-level AI agent usage.",
+  "name": "agentwrapped",
+  "version": "0.5.0",
+  "description": "Your AI coding year, from the logs already on your machine. Placeholder npm name until publish.",
   "type": "module",
   "bin": {
+    "agentwrapped": "bin/agent-wrapped.js",
     "agent-wrapped": "bin/agent-wrapped.js",
     "devlabs-agent-wrapped": "bin/agent-wrapped.js",
     "devlabs-talent": "bin/agent-wrapped.js"
@@ -14,10 +15,10 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=18"
   },
   "scripts": {
     "analyze": "node ./bin/agent-wrapped.js analyze",
-    "test": "node --test ./src/buildprint/__tests__/*.test.js ./src/sources/__tests__/*.test.js"
+    "test": "node --test ./src/cli/present.test.js ./src/buildprint/__tests__/*.test.js ./src/sources/__tests__/*.test.js"
   }
 }

@@ -45,5 +45,5 @@ export function agentWrappedApiRoot(runtime?: RuntimeEnv) {
 /** CLI command shown in the builder dashboard. Includes --api so uploads hit the same host that minted the token. */
 export function buildAgentWrappedCommand(token: string, runtime?: RuntimeEnv) {
   const apiRoot = agentWrappedApiRoot(runtime);
-  return `npx devlabs-talent@latest analyze --token ${token} --api ${apiRoot} --public-url ${apiRoot}`;
+  return `npx agentwrapped@latest analyze --token ${token} --api ${apiRoot} --public-url ${apiRoot}`;
 }
