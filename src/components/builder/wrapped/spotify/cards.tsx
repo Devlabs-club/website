@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { compactHour, type StoryCard, type StoryModel } from './deriveStory';
 import type { CardPalette, PosterVariantId } from './palette';
 import { CountText, CountUp, StoryMotionProvider, useStoryMotion } from './motionBits';
-import { PeakDial } from './PeakDial';
+import { PeakStrip } from './PeakStrip';
 import { StepField, frameInset } from './StepField';
 import { SharePoster } from './SharePoster';
 
@@ -168,22 +168,20 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
   );
 }
 
+const PEAK_HOT: [string, string] = ['#FF2A1F', '#FF4FB0'];
+
 function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>; palette: CardPalette }) {
   return (
     <CardFrame palette={palette}>
-      <div className="flex h-full flex-col px-[7cqw] pb-[12cqw] pt-[16cqw]">
-        <div className="flex min-h-0 flex-1 items-center justify-center">
-          <div className="aspect-square w-full max-w-full" style={{ maxHeight: '100%' }}>
-            <PeakDial buckets={card.buckets} peak={card.hour} ink={palette.ink} glow={palette.shape} />
-          </div>
-        </div>
-        <div className="mt-[4cqw]">
+      <div className="flex h-full flex-col justify-center px-[7cqw]">
+        <Support color={palette.ink}>Your peak coding hour</Support>
+        <div className="mt-[1cqw]">
           <HeroWord text={card.hero} color={palette.ink} fraction={0.62}>
             <CountUp label={card.hero} value={card.hour} format={compactHour} tracking={-0.03} delayMs={250} durationMs={1100} />
           </HeroWord>
-          <div className="mt-[2cqw]">
-            <Support color={palette.ink}>When you build.</Support>
-          </div>
+        </div>
+        <div className="mt-[4cqw]">
+          <PeakStrip buckets={card.buckets} peak={card.hour} peakLabel={card.spoken} ink={palette.ink} hot={PEAK_HOT} />
         </div>
       </div>
     </CardFrame>
