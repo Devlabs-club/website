@@ -93,6 +93,30 @@ function Support({ children, color }: { children: React.ReactNode; color: string
   );
 }
 
+/** Says plainly what the hero number means, so a stranger can read the card. */
+function Label({ children, color }: { children: React.ReactNode; color: string }) {
+  const mode = useStoryMotion();
+  const line = (
+    <p className="font-grotesk text-[4.2cqw] font-semibold uppercase tracking-[0.08em]" style={{ color }}>
+      {children}
+    </p>
+  );
+  if (mode === 'instant') return line;
+  return (
+    <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08, duration: 0.3 }}>
+      {line}
+    </motion.div>
+  );
+}
+
+function Note({ children, color }: { children: React.ReactNode; color: string }) {
+  return (
+    <p className="mt-[2.4cqw] max-w-[30ch] font-grotesk text-[3.6cqw] font-medium leading-snug opacity-70" style={{ color }}>
+      {children}
+    </p>
+  );
+}
+
 function CardFrame({ palette, children }: { palette: CardPalette; children: React.ReactNode }) {
   const inset = frameInset(palette.frame.shape);
   return (
@@ -120,34 +144,38 @@ function IntroView({ card, palette }: { card: Extract<StoryCard, { id: 'intro' }
 }
 
 function HoursView({ card, palette }: { card: Extract<StoryCard, { id: 'hours' }>; palette: CardPalette }) {
-  const line = card.estimated ? `${card.periodLabel}. Estimated.` : card.periodLabel;
+  const period = card.periodLabel.toLowerCase();
   return (
     <CardFrame palette={palette}>
       <div className="flex h-full flex-col justify-center px-[7cqw]">
-        <HeroWord text={card.heroLabel} color={palette.ink}>
+        <HeroWord text={card.heroLabel} color={palette.ink} fraction={0.7}>
           <CountUp label={card.heroLabel} tracking={-0.03} />
         </HeroWord>
+        <p className="-mt-[1cqw] font-display text-[15cqw] uppercase leading-none tracking-[-0.02em]" style={{ color: palette.ink }}>
+          Hours
+        </p>
         <div className="mt-[3cqw]">
           <Support color={palette.ink}>
-            hours · <CountText text={line} />
+            spent coding with AI agents (<CountText text={period} />)
           </Support>
         </div>
+        {card.estimated ? <Note color={palette.ink}>Estimated from session gaps in your local logs.</Note> : null}
       </div>
     </CardFrame>
   );
 }
 
 function TokensView({ card, palette }: { card: Extract<StoryCard, { id: 'tokens' }>; palette: CardPalette }) {
-  const line = card.cursorEstimated ? 'Tokens. Cursor’s share is estimated.' : 'Tokens.';
   return (
     <CardFrame palette={palette}>
       <div className="flex h-full flex-col justify-center px-[7cqw]">
         <HeroWord text={card.totalLabel} color={palette.ink}>
           <CountUp label={card.totalLabel} tracking={-0.03} />
         </HeroWord>
-        <div className="mt-[4cqw]">
-          <Support color={palette.ink}>{line}</Support>
+        <div className="mt-[3cqw]">
+          <Support color={palette.ink}>tokens your agents processed</Support>
         </div>
+        {card.cursorEstimated ? <Note color={palette.ink}>Cursor’s share is estimated.</Note> : null}
       </div>
     </CardFrame>
   );
@@ -157,10 +185,13 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
   return (
     <CardFrame palette={palette}>
       <div className="flex h-full flex-col justify-center px-[7cqw]">
-        <HeroWord text={card.hero} color={palette.ink} />
-        <div className="mt-[4cqw]">
+        <Label color={palette.ink}>Your top model</Label>
+        <div className="mt-[2cqw]">
+          <HeroWord text={card.hero} color={palette.ink} />
+        </div>
+        <div className="mt-[3cqw]">
           <Support color={palette.ink}>
-            <CountUp label={`${card.percent}%`} delayMs={450} /> of your sessions.
+            <CountUp label={`${card.percent}%`} delayMs={450} /> of your sessions
           </Support>
         </div>
       </div>
@@ -174,7 +205,7 @@ function PeakView({ card, palette }: { card: Extract<StoryCard, { id: 'peak' }>;
   return (
     <CardFrame palette={palette}>
       <div className="flex h-full flex-col justify-center px-[7cqw]">
-        <Support color={palette.ink}>Your peak coding hour</Support>
+        <Label color={palette.ink}>Your peak coding hour</Label>
         <div className="mt-[1cqw]">
           <HeroWord text={card.hero} color={palette.ink} fraction={0.62}>
             <CountUp label={card.hero} value={card.hour} format={compactHour} tracking={-0.03} delayMs={250} durationMs={1100} />
@@ -193,9 +224,7 @@ function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }
   return (
     <CardFrame palette={palette}>
     <div className="flex h-full flex-col justify-center px-[7cqw] py-[16cqw]">
-      <p className="font-grotesk text-[4.2cqw] font-medium" style={{ color: palette.ink }}>
-        Your bench
-      </p>
+      <Label color={palette.ink}>Your AI tool split</Label>
       <ol className="mt-[6cqw] space-y-[3.2cqw]">
         {rows.map((segment, index) => (
           <li key={segment.agent} className="flex items-baseline gap-[3cqw]">
@@ -209,9 +238,9 @@ function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }
           </li>
         ))}
       </ol>
-      <p className="mt-[7cqw] max-w-[22ch] font-grotesk text-[4.2cqw] font-medium leading-snug" style={{ color: palette.ink }}>
-        <CountText text={card.tokenNote || 'Share of sessions.'} />
-      </p>
+      <Note color={palette.ink}>
+        <CountText text={card.tokenNote || 'Share of your coding sessions per tool.'} />
+      </Note>
     </div>
     </CardFrame>
   );
@@ -224,6 +253,9 @@ function ArchetypeView({ card, palette }: { card: Extract<StoryCard, { id: 'arch
     <CardFrame palette={palette}>
     <div className="flex h-full flex-col items-center justify-center px-[7cqw] text-center">
       <div className="relative z-10 w-full">
+        <div className="mb-[2cqw]">
+          <Label color={palette.ink}>Your coder type</Label>
+        </div>
         {words.map((word) => (
           <HeroWord key={word} text={word} color={palette.ink} />
         ))}
@@ -244,9 +276,12 @@ function EvidenceView({ card, palette }: { card: Extract<StoryCard, { id: 'evide
   return (
     <CardFrame palette={palette}>
       <div className="flex h-full flex-col justify-center px-[7cqw]">
-        <HeroWord text={card.strength} color={palette.ink} />
-        <div className="mt-[5cqw]">
-          <Support color={palette.ink}>Not a grade out of 100.</Support>
+        <Label color={palette.ink}>Proof level</Label>
+        <div className="mt-[2cqw]">
+          <HeroWord text={card.strength} color={palette.ink} />
+        </div>
+        <div className="mt-[3cqw]">
+          <Support color={palette.ink}>Stats read from your local agent logs, not self-reported.</Support>
         </div>
       </div>
     </CardFrame>

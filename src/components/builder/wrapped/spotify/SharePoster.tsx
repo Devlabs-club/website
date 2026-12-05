@@ -70,9 +70,11 @@ function leadStats(stats: PosterStat[]) {
   return picked;
 }
 
-function displayValue(stat: PosterStat) {
-  if (stat.id === 'hours' && /^\d/.test(stat.value) && !/[a-z]/i.test(stat.value)) return `${stat.value}h`;
-  return stat.value;
+function statLabel(stat: PosterStat) {
+  if (stat.id === 'hours') return 'Hours';
+  if (stat.id === 'tokens') return 'Tokens';
+  if (stat.id === 'peak') return 'Peak hour';
+  return stat.kicker;
 }
 
 function shortUrl(urlLabel: string) {
@@ -115,14 +117,16 @@ export const SharePoster: React.FC<{
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: mode === 'instant' ? 0 : 0.35, duration: mode === 'instant' ? 0 : 0.4 }}
           >
-            {stats.map((stat) => {
-              const label = displayValue(stat);
-              return (
-                <p key={stat.id} className="font-display text-[11cqw] leading-none tracking-[-0.03em]">
-                  <CountUp label={label} from={stat.id === 'peak' ? 1 : 0} tracking={-0.03} delayMs={500} />
+            {stats.map((stat) => (
+              <div key={stat.id} className="min-w-0">
+                <p className="font-display text-[11cqw] leading-none tracking-[-0.03em]">
+                  <CountUp label={stat.value} from={stat.id === 'peak' ? 1 : 0} tracking={-0.03} delayMs={500} />
                 </p>
-              );
-            })}
+                <p className="mt-[1.2cqw] truncate font-grotesk text-[2.6cqw] font-semibold uppercase tracking-[0.08em] opacity-70">
+                  {statLabel(stat)}
+                </p>
+              </div>
+            ))}
           </motion.div>
         ) : null}
         <div className="mt-[6cqw] flex items-end justify-between gap-[3cqw] font-grotesk text-[2.8cqw] font-medium leading-snug opacity-80">
