@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { PosterFacts, PosterStat } from './deriveStory';
 import { CountUp, useStoryMotion } from './motionBits';
-import { RibbonField, type WallpaperId } from './RibbonField';
+import { StepField, frameInset, type FrameSpec } from './StepField';
 
 function Fitted({ text, delay, color }: { text: string; delay: number; color: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -79,33 +79,30 @@ function shortUrl(urlLabel: string) {
   return urlLabel.replace(/^https?:\/\//, '').split('?')[0];
 }
 
-/** Exported share image: wallpaper, archetype, three numbers, name and URL. */
+/** Exported share image: stepped frame, archetype, three numbers, name and URL. */
 export const SharePoster: React.FC<{
   poster: PosterFacts;
   urlLabel: string;
-  wallpaper: WallpaperId;
+  frame: FrameSpec;
   ink: string;
-}> = ({ poster, urlLabel, wallpaper, ink }) => {
+}> = ({ poster, urlLabel, frame, ink }) => {
   const mode = useStoryMotion();
   const archetype = poster.archetype || 'Wrapped';
   const words = archetype.trim().split(/\s+/).filter(Boolean);
   const stats = leadStats(poster.stats);
+  const inset = frameInset(frame.shape);
 
   return (
     <div
       className="relative h-full w-full overflow-hidden"
-      data-export-bg="#071433"
-      style={{ containerType: 'inline-size', background: '#071433', color: ink, fontFamily: '"Space Grotesk", system-ui, sans-serif' }}
+      data-export-bg={frame.field}
+      style={{ containerType: 'inline-size', background: frame.field, color: ink, fontFamily: '"Space Grotesk", system-ui, sans-serif' }}
     >
-      <RibbonField variant={wallpaper} seed="share" />
+      <StepField frame={frame} />
       <div
-        className="pointer-events-none absolute inset-0 z-[1]"
-        style={{
-          background:
-            'radial-gradient(ellipse 90% 46% at 50% 44%, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.18) 55%, transparent 78%), linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.28) 28%, transparent 48%)',
-        }}
-      />
-      <div className="relative z-10 flex h-full flex-col px-[7cqw] pb-[6cqw] pt-[9cqw]" style={{ textShadow: '0 6px 20px rgba(0,0,0,0.5)' }}>
+        className="relative z-10 flex h-full flex-col"
+        style={{ padding: `${9 + inset.y * 1.4}cqw ${7 + inset.x}cqw ${6 + inset.y * 1.4}cqw` }}
+      >
         <div className="flex min-h-0 flex-1 flex-col justify-center">
           {words.map((word, index) => (
             <Fitted key={`${word}-${index}`} text={word} delay={0.1 + index * 0.08} color={ink} />
@@ -121,7 +118,7 @@ export const SharePoster: React.FC<{
             {stats.map((stat) => {
               const label = displayValue(stat);
               return (
-                <p key={stat.id} className="font-display text-[13cqw] leading-none tracking-[-0.03em]">
+                <p key={stat.id} className="font-display text-[11cqw] leading-none tracking-[-0.03em]">
                   <CountUp label={label} from={stat.id === 'peak' ? 1 : 0} tracking={-0.03} delayMs={500} />
                 </p>
               );

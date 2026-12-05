@@ -315,7 +315,10 @@ export const StoryStage: React.FC<Props> = ({
           onContextMenu={(event) => event.preventDefault()}
         >
           <div className="absolute inset-0" style={{ background: palette.bg }} />
-          <div className="absolute left-[5%] right-[5%] top-[max(12px,env(safe-area-inset-top))] z-30 flex gap-[5px]">
+          <div
+            className="absolute left-[5%] right-[5%] top-[max(12px,env(safe-area-inset-top))] z-30 flex gap-[5px]"
+            style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.35))' }}
+          >
             {story.cards.map((item, itemIndex) => (
               <button
                 key={item.id}
@@ -355,7 +358,7 @@ export const StoryStage: React.FC<Props> = ({
             aria-label="Close"
             onClick={onExit}
             className="absolute right-[4%] top-[max(28px,calc(env(safe-area-inset-top)+18px))] z-30 flex h-8 w-8 items-center justify-center rounded-full"
-            style={{ color: palette.ink }}
+            style={{ color: palette.ink, filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.35))' }}
           >
             <X className="h-5 w-5" />
           </button>
