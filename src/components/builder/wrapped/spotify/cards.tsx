@@ -2,7 +2,8 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { compactHour, type StoryCard, type StoryModel } from './deriveStory';
 import type { CardPalette, PosterVariantId } from './palette';
-import { CountText, CountUp, StoryMotionProvider, useStoryMotion } from './motionBits';
+import { CountText, CountUp, Rise, StoryMotionProvider, useStoryMotion } from './motionBits';
+import { BrandMark } from './BrandLogo';
 import { PeakStrip } from './PeakStrip';
 import { StepField, frameInset } from './StepField';
 import { SharePoster } from './SharePoster';
@@ -185,6 +186,9 @@ function ModelView({ card, palette }: { card: Extract<StoryCard, { id: 'model' }
   return (
     <CardFrame palette={palette}>
       <div className="flex h-full flex-col justify-center px-[7cqw]">
+        <Rise className="mb-[4cqw]">
+          <BrandMark name={`${card.hero} ${card.detail || ''}`} size="17cqw" />
+        </Rise>
         <Label color={palette.ink}>Your top model</Label>
         <div className="mt-[2cqw]">
           <HeroWord text={card.hero} color={palette.ink} />
@@ -228,7 +232,7 @@ function BenchView({ card, palette }: { card: Extract<StoryCard, { id: 'bench' }
       <ol className="mt-[6cqw] space-y-[3.2cqw]">
         {rows.map((segment, index) => (
           <li key={segment.agent} className="flex items-baseline gap-[3cqw]">
-            <span className="w-[1.2em] font-grotesk text-[4cqw] font-medium opacity-70">{index + 1}</span>
+            <BrandMark name={segment.agent} size="8.5cqw" className="self-center" />
             <span className="min-w-0 flex-1 truncate font-display text-[9cqw] uppercase leading-none tracking-[-0.03em]">
               {segment.agent}
             </span>

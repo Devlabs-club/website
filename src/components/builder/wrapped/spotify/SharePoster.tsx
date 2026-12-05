@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { PosterFacts, PosterStat } from './deriveStory';
+import { BrandMark } from './BrandLogo';
 import { CountUp, useStoryMotion } from './motionBits';
 import { StepField, frameInset, type FrameSpec } from './StepField';
 
@@ -78,7 +79,7 @@ function statLabel(stat: PosterStat) {
 }
 
 function shortUrl(urlLabel: string) {
-  return urlLabel.replace(/^https?:\/\//, '').split('?')[0];
+  return urlLabel.replace(/^https?:\/\//, '').replace(/^www\./, '').split('?')[0];
 }
 
 /** Exported share image: stepped frame, archetype, three numbers, name and URL. */
@@ -103,7 +104,7 @@ export const SharePoster: React.FC<{
       <StepField frame={frame} />
       <div
         className="relative z-10 flex h-full flex-col"
-        style={{ padding: `${9 + inset.y * 1.4}cqw ${7 + inset.x}cqw ${6 + inset.y * 1.4}cqw` }}
+        style={{ padding: `${9 + inset.y * 1.4}cqw ${7 + inset.x}cqw ${6 + inset.y * 2.4}cqw` }}
       >
         <div className="flex min-h-0 flex-1 flex-col justify-center">
           {words.map((word, index) => (
@@ -129,9 +130,14 @@ export const SharePoster: React.FC<{
             ))}
           </motion.div>
         ) : null}
-        <div className="mt-[6cqw] flex items-end justify-between gap-[3cqw] font-grotesk text-[2.8cqw] font-medium leading-snug opacity-80">
-          <p className="min-w-0 truncate">{poster.name}</p>
-          <p className="max-w-[60%] truncate text-right">{shortUrl(urlLabel)}</p>
+        <div className="mt-[6cqw] flex items-center justify-between gap-[3cqw] font-grotesk text-[2.8cqw] font-medium leading-snug opacity-80">
+          <div className="flex min-w-0 flex-1 items-center gap-[1.4cqw]">
+            {poster.agents.slice(0, 3).map((agent) => (
+              <BrandMark key={agent} name={agent} size="5cqw" />
+            ))}
+            <p className="ml-[0.6cqw] min-w-0 truncate">{poster.name}</p>
+          </div>
+          <p className="max-w-[56%] shrink-0 truncate text-right">{shortUrl(urlLabel)}</p>
         </div>
       </div>
     </div>
