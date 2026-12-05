@@ -1,0 +1,27 @@
+---
+import AppLayout from "../layouts/AppLayout.astro";
+import WrappedFonts from "../components/builder/wrapped/WrappedFonts.astro";
+
+const title = "Agent Wrapped";
+const description = "Your AI coding year, from the logs already on your machine.";
+---
+
+<AppLayout title={title} description={description}>
+  <WrappedFonts slot="head" />
+  <main class="flex min-h-screen flex-col justify-between bg-[#D6FF3F] px-6 py-10 text-[#111111] sm:px-12" style="font-family: 'Space Grotesk', system-ui, sans-serif;">
+    <p class="text-sm font-medium">Powered by DevLabs</p>
+    <div class="mx-auto w-full max-w-4xl">
+      <h1 class="font-display text-[16vw] uppercase leading-[0.86] tracking-[-0.03em] sm:text-8xl">
+        Your AI coding year,
+      </h1>
+      <p class="mt-4 max-w-xl text-3xl font-medium leading-snug">
+        from the logs already on your machine.
+      </p>
+      <pre class="mt-10 inline-block bg-[#111111] px-5 py-4 text-2xl text-[#D6FF3F] sm:text-3xl"><code>npx agentwrapped</code></pre>
+      <p class="mt-6 max-w-xl text-base font-medium leading-relaxed">
+        Press Enter. Your Wrapped opens in the browser. The command reads Claude Code, Cursor, and Codex logs locally and, only after you confirm, uploads totals. Not prompts, source code, or secrets.
+      </p>
+    </div>
+    <p class="text-sm font-medium">agentwrapped is the placeholder package name until it is published.</p>
+  </main>
+</AppLayout>

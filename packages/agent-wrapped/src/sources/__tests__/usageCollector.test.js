@@ -120,6 +120,6 @@ test('generateReport attaches usage aggregates', async () => {
   assert.equal(report.usage.tokens.total, 2_000_000_000);
   assert.equal(report.usage.models[0].id, 'Opus');
   assert.equal(report.usage.rhythm.peakHour, 13);
-  assert.equal(report.localAnalysisVersion, '0.4.3');
+  assert.equal(report.localAnalysisVersion, '0.5.0');
   assert.match(report.sourceCoverage.confidenceNotes.join(' '), /Methodology/);
 });

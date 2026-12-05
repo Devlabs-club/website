@@ -1,0 +1,15 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import WrappedFonts from "../../components/builder/wrapped/WrappedFonts.astro";
+import PublicWrappedPage from "../../components/builder/PublicWrappedPage";
+
+const publicId = Astro.params.publicId || "";
+const title = "Agent Wrapped";
+const description = "Your AI coding year, from the logs already on your machine.";
+const ogImage = `/api/wrapped/${encodeURIComponent(publicId)}/og.png`;
+---
+
+<AppLayout title={title} description={description} ogImage={ogImage} ogImageAlt="Agent Wrapped">
+  <WrappedFonts slot="head" />
+  <PublicWrappedPage publicId={publicId} client:load />
+</AppLayout>

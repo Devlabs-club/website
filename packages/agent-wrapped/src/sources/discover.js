@@ -81,31 +81,55 @@ async function addSource(sources, agent, kind, target, options = {}) {
   });
 }
 
-export async function discoverAgentSources({ imports = [] } = {}) {
+export async function discoverAgentSources({ imports = [], onProgress } = {}) {
   const home = os.homedir();
   const sources = [];
 
-  await addSource(sources, 'Claude Code', 'local settings', path.join(home, '.claude', 'settings.json'));
-  await addSource(sources, 'Claude Code', 'session/export summaries', path.join(home, '.claude', 'projects'));
-  await addSource(sources, 'Claude Code', 'session/export summaries', path.join(home, '.claude', 'history'));
-  await addSource(sources, 'Codex', 'local config', path.join(home, '.codex', 'config.toml'));
-  await addSource(sources, 'Codex', 'session/export summaries', path.join(home, '.codex', 'sessions'));
-  await addSource(sources, 'Codex', 'agent instructions', path.join(home, '.codex', 'AGENTS.md'));
-  await addSource(sources, 'Cursor', 'session/export summaries', path.join(home, '.cursor', 'chats'));
-  await addSource(
-    sources,
-    'Cursor',
-    'session/export summaries',
-    path.join(home, '.cursor', 'projects'),
-    {
-      accept: (full, name) =>
-        /\.jsonl$/i.test(name) && full.includes(`${path.sep}agent-transcripts${path.sep}`),
-    }
-  );
-  await addSource(sources, 'Cursor', 'agent instructions', path.join(home, '.cursor', 'skills'));
+  const note = async (agent, fn) => {
+    onProgress?.({ agent, phase: 'start' });
+    const before = sources.length;
+    const filesBefore = sources.reduce((sum, source) => sum + source.files.length, 0);
+    await fn();
+    const filesAfter = sources.reduce((sum, source) => sum + source.files.length, 0);
+    onProgress?.({
+      agent,
+      phase: 'done',
+      found: sources.length > before,
+      files: filesAfter - filesBefore,
+    });
+  };
 
-  for (const manual of imports.filter(Boolean)) {
-    await addSource(sources, 'Manual import', 'exported session summary', path.resolve(manual));
+  await note('Claude Code', async () => {
+    await addSource(sources, 'Claude Code', 'local settings', path.join(home, '.claude', 'settings.json'));
+    await addSource(sources, 'Claude Code', 'session/export summaries', path.join(home, '.claude', 'projects'));
+    await addSource(sources, 'Claude Code', 'session/export summaries', path.join(home, '.claude', 'history'));
+  });
+  await note('Codex', async () => {
+    await addSource(sources, 'Codex', 'local config', path.join(home, '.codex', 'config.toml'));
+    await addSource(sources, 'Codex', 'session/export summaries', path.join(home, '.codex', 'sessions'));
+    await addSource(sources, 'Codex', 'agent instructions', path.join(home, '.codex', 'AGENTS.md'));
+  });
+  await note('Cursor', async () => {
+    await addSource(sources, 'Cursor', 'session/export summaries', path.join(home, '.cursor', 'chats'));
+    await addSource(
+      sources,
+      'Cursor',
+      'session/export summaries',
+      path.join(home, '.cursor', 'projects'),
+      {
+        accept: (full, name) =>
+          /\.jsonl$/i.test(name) && full.includes(`${path.sep}agent-transcripts${path.sep}`),
+      }
+    );
+    await addSource(sources, 'Cursor', 'agent instructions', path.join(home, '.cursor', 'skills'));
+  });
+
+  if (imports.filter(Boolean).length) {
+    await note('Manual import', async () => {
+      for (const manual of imports.filter(Boolean)) {
+        await addSource(sources, 'Manual import', 'exported session summary', path.resolve(manual));
+      }
+    });
   }
 
   return sources;

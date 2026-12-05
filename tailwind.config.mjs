@@ -12,6 +12,8 @@ export default {
         seasons: ['"the-seasons"', 'sans-serif'],
         spinnaker: ['Spinnaker', 'sans-serif'],
         gatwick: ['"PP Gatwick"', 'sans-serif'],
+        display: ['Anton', 'Impact', 'sans-serif'],
+        grotesk: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",

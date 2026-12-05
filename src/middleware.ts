@@ -10,6 +10,7 @@ const PUBLIC_BUILDER_PATHS = [
   /^\/builder\/p\//,
   /^\/builder\/claim\//,
   /^\/builder\/wrapped\//,
+  /^\/builder\/wrapped-preview$/,
   /^\/builder\/start$/,
   /^\/builder\/welcome$/,
 ];
