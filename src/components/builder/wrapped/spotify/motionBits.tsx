@@ -26,6 +26,27 @@ export function useStoryMotion() {
   return useContext(MotionCtx);
 }
 
+/** Slides big type up through a mask. Starts late so the stepped frame lands first. Static when motion is off. */
+export const MaskIn: React.FC<{ delay?: number; className?: string; children: React.ReactNode }> = ({
+  delay = 0,
+  className,
+  children,
+}) => {
+  const mode = useStoryMotion();
+  if (mode !== 'full') return <div className={className}>{children}</div>;
+  return (
+    <div className={className ? `overflow-hidden ${className}` : 'overflow-hidden'}>
+      <motion.div
+        initial={{ y: '115%' }}
+        animate={{ y: '0%' }}
+        transition={{ delay, duration: 0.62, ease: EASE_OUT }}
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+};
+
 export const Rise: React.FC<{
   delay?: number;
   className?: string;
